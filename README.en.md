@@ -1,15 +1,12 @@
 # Dynamic Zhuyin Keyboard for Android
 
-## 📥 Join the test and download on Google Play
+## 📥 Download on Google Play
 
-**Requires Android 7.0+. Complete these steps using the same Google account:**
+**[Get Dynamic Zhuyin Keyboard free on Google Play](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard)** (requires Android 7.0+)
 
-1. [Join the testers' Google Group](https://groups.google.com/g/dynamic-zhuyin-keyboard).
-2. [Open the Google Play testing page](https://play.google.com/apps/testing/dynamic.zhuyin.keyboard) and opt in to the test.
-3. [Download from the Google Play store](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard).
-
-If the testing page or store listing is unavailable, check that you have joined the group, opted in to the test, and are using the same Google account on the web and in Google Play on your phone.
 After installation, open Dynamic Zhuyin Keyboard and use its enable-keyboard and switch-keyboard buttons.
+
+To try new versions early, [join the testers' Google Group](https://groups.google.com/g/dynamic-zhuyin-keyboard), then opt in on the [Google Play testing page](https://play.google.com/apps/testing/dynamic.zhuyin.keyboard), using the same Google account on the web and on your phone.
 
 ### Direct APK download
 
@@ -59,7 +56,7 @@ movement while offering candidates from a bundled on-device dictionary.
 
 ## Installation
 
-For the Google Play test, follow the [steps above](#-join-the-test-and-download-on-google-play) to join the group, opt in, and install.
+Install the Google Play version from its [store listing](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard); to try test builds, see [above](#-download-on-google-play).
 Download the signed APK and checksum from [Releases](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/latest).
 Requires Android 7.0+. Version 1.1.1 restores built-in English, so another keyboard is no longer required for English input.
 

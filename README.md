@@ -1,15 +1,12 @@
 # 動態注音鍵盤（Dynamic Zhuyin Keyboard）
 
-## 📥 透過 Google Play 參加測試與下載
+## 📥 從 Google Play 下載
 
-**需要 Android 7.0 以上。請使用同一個 Google 帳號依序完成以下步驟：**
+**[在 Google Play 免費下載動態注音鍵盤](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard)**（需要 Android 7.0 以上）
 
-1. [加入測試者 Google 群組](https://groups.google.com/g/dynamic-zhuyin-keyboard)。
-2. [開啟 Google Play 測試頁面](https://play.google.com/apps/testing/dynamic.zhuyin.keyboard)，選擇加入測試。
-3. [前往 Google Play 商店下載](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard)。
-
-若測試頁面或商店顯示無法存取，請先確認已加入群組、完成加入測試，且網頁與手機的 Google Play 使用同一個帳號。
 安裝後開啟「動態注音鍵盤」，依序點選「啟用鍵盤」與「切換鍵盤」。
+
+想搶先試用新版本，可以[加入測試者 Google 群組](https://groups.google.com/g/dynamic-zhuyin-keyboard)，再到 [Google Play 測試頁面](https://play.google.com/apps/testing/dynamic.zhuyin.keyboard)選擇加入測試（網頁與手機請用同一個 Google 帳號）。
 
 ### 直接下載 APK
 
@@ -54,7 +51,7 @@
 
 ## 安裝
 
-Google Play 測試版請依照[上方步驟](#-透過-google-play-參加測試與下載)加入群組、參加測試並安裝。
+Google Play 版請到 [Google Play 商店頁面](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard)安裝；想試用測試版請見[上方說明](#-從-google-play-下載)。
 正式簽署 APK 與 checksum 請見 [Releases](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/latest)。
 Android 7.0 以上可安裝。1.1.1 起內建英文鍵盤，不再需要另一套輸入法來輸入英文。
 
