@@ -6,8 +6,6 @@
 
 After installation, open Dynamic Zhuyin Keyboard and use its enable-keyboard and switch-keyboard buttons.
 
-To try new versions early, [join the testers' Google Group](https://groups.google.com/g/dynamic-zhuyin-keyboard), then opt in on the [Google Play testing page](https://play.google.com/apps/testing/dynamic.zhuyin.keyboard), using the same Google account on the web and on your phone.
-
 ### Direct APK download
 
 You can also download the Android APK (v1.4.0) and open the downloaded `.apk` to install it. Pick one; either can later be installed over the other, keeping settings and dictionaries:
@@ -56,7 +54,7 @@ movement while offering candidates from a bundled on-device dictionary.
 
 ## Installation
 
-Install the Google Play version from its [store listing](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard); to try test builds, see [above](#-download-on-google-play).
+Install the Google Play version from its [store listing](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard).
 Download the signed APK and checksum from [Releases](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/latest).
 Requires Android 7.0+. Version 1.1.1 restores built-in English, so another keyboard is no longer required for English input.
 

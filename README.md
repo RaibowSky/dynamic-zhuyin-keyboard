@@ -6,8 +6,6 @@
 
 安裝後開啟「動態注音鍵盤」，依序點選「啟用鍵盤」與「切換鍵盤」。
 
-想搶先試用新版本，可以[加入測試者 Google 群組](https://groups.google.com/g/dynamic-zhuyin-keyboard)，再到 [Google Play 測試頁面](https://play.google.com/apps/testing/dynamic.zhuyin.keyboard)選擇加入測試（網頁與手機請用同一個 Google 帳號）。
-
 ### 直接下載 APK
 
 也可直接下載 APK（v1.4.0），下載後開啟 `.apk` 安裝。兩種擇一，之後可以互相覆蓋安裝，設定與詞庫都會保留：
@@ -51,7 +49,7 @@
 
 ## 安裝
 
-Google Play 版請到 [Google Play 商店頁面](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard)安裝；想試用測試版請見[上方說明](#-從-google-play-下載)。
+Google Play 版請到 [Google Play 商店頁面](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard)安裝。
 正式簽署 APK 與 checksum 請見 [Releases](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/latest)。
 Android 7.0 以上可安裝。1.1.1 起內建英文鍵盤，不再需要另一套輸入法來輸入英文。
 
