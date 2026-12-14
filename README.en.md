@@ -1,14 +1,8 @@
 # Dynamic Zhuyin Keyboard for Android
 
-## 📥 Download on Google Play
+## 📥 Download
 
-**[Get Dynamic Zhuyin Keyboard free on Google Play](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard)** (requires Android 7.0+)
-
-After installation, open Dynamic Zhuyin Keyboard and use its enable-keyboard and switch-keyboard buttons.
-
-### Direct APK download
-
-You can also download the Android APK (v1.4.0) and open the downloaded `.apk` to install it. Pick one; either can later be installed over the other, keeping settings and dictionaries:
+Download the Android APK (v1.4.0, requires Android 7.0+) and open the downloaded `.apk` to install it. Pick one; either can later be installed over the other, keeping settings and dictionaries:
 
 - [Standard](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.4.0/dynamic-zhuyin-1.4.0.apk) (about 20 MB): the right choice for most people.
 - [Complete](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.4.0/dynamic-zhuyin-1.4.0-full.apk) (about 40 MB, 64-bit phones only): adds the candidate-model engine. To use a model, also download the [model pack](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.4.0/dynamic-zhuyin-model-0c-q4.zip) (about 74 MB) and import it under 選字模型（實驗） in settings. The model is the 4-bit build of Funmula's open-source [0c D512 v2](https://huggingface.co/Funmula/0c-sequence-d512) (MIT License), repackaged unmodified for import. This project is not affiliated with Funmula or 0c; please report problems here.
@@ -16,6 +10,7 @@ You can also download the Android APK (v1.4.0) and open the downloaded `.apk` to
 [Latest release and release notes](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/latest) · [Installation and upgrades](#installation)
 
 On the Releases page, expand **Assets** and select the `.apk` file. The `Source code` archives are not Android installers.
+After installation, open Dynamic Zhuyin Keyboard and use its enable-keyboard and switch-keyboard buttons.
 
 A Zhuyin (Bopomofo / ㄅㄆㄇ) input method that runs entirely on the device.
 It uses a dynamic-keyboard layout inspired by iOS Zhuyin input behavior while
@@ -54,16 +49,10 @@ movement while offering candidates from a bundled on-device dictionary.
 
 ## Installation
 
-Install the Google Play version from its [store listing](https://play.google.com/store/apps/details?id=dynamic.zhuyin.keyboard).
 Download the signed APK and checksum from [Releases](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/latest).
 Requires Android 7.0+. Version 1.1.1 restores built-in English, so another keyboard is no longer required for English input.
 
-The directly downloaded GitHub APK and the Google Play version are two separate apps; install one of them:
-
-- GitHub APK: application ID `com.ioszhuyin.keyboard`. It updates previous GitHub releases in place and keeps your data.
-- Google Play: application ID `dynamic.zhuyin.keyboard`, updated through Google Play.
-
-Both can be installed side by side, but they do not share data and cannot update each other.
+The GitHub APK (application ID `com.ioszhuyin.keyboard`) updates previous GitHub releases in place and keeps your data.
 
 The old Build Week debug build has a different signature: export your dictionary,
 uninstall the demo, then install stable.
@@ -124,7 +113,7 @@ Actual Android emulator screenshots:
   Unpinned clips (up to 50) older than one hour are removed the next time the clipboard is used; up to 50 pins survive automatic cleanup.
   See [features and verification](docs/KEYBOARD-FEEDBACK.md).
 - Offline sentence ranking uses frequency order, word length and local preferences.
-  Since 1.4.0 an optional imported model (complete and Play builds, running on the
+  Since 1.4.0 an optional imported model (complete build, running on the
   phone without network access) can pick the most natural sentence. Version 1.2.0 adds a small starter list and locally learned
   next-word suggestions, rather than comprehensive context prediction.
 - Up to nine paths per syllable position and 16 syllables per dictionary edge;
