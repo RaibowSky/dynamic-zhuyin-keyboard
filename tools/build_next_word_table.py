@@ -1,71 +1,150 @@
-"""Derive a next-word suggestion table from McBopomofo phrase occurrence data.
+"""Build app/src/main/assets/next_word.tsv, the words offered after a committed word.
 
-Each phrase such as 今天晚上 contributes its continuation to every short prefix:
-今 -> 天 (phrase is at most two characters longer than the prefix), 今天 -> 晚上.
-Counts are summed per prefix and only the most frequent continuations are kept.
+Counts come from real clauses (tools/data/sentence_corpus.txt.gz, sources in
+tools/data/README.md) and from 0c word-pair counts of everyday writing. McBopomofo phrase.occ (MIT) only fills in the rest of words
+the clauses rarely contain, scaled down so it cannot outvote real sentences: cutting
+up phrases alone offered 啡 after 嗎, because of 嗎啡.
+
+Row: key<TAB>words, best first. "+" marks the rest of a longer word (今 -> +天), which
+only makes sense when the key is everything that was committed.
 
 Usage (repository root):
-    python tools/build_next_word_table.py          # regenerate the asset
-    python tools/build_next_word_table.py --check  # fail if the asset is stale
+    python tools/build_next_word_table.py            # regenerate the asset
+    python tools/build_next_word_table.py --check    # fail if the asset is stale
+    python tools/build_next_word_table.py --measure  # old and new on held-out clauses
 """
-
+import collections
+import gzip
+import math
 import sys
-from collections import defaultdict
+import zlib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "tools" / "data" / "mcbopomofo_phrase.occ"
-TARGET = ROOT / "app" / "src" / "main" / "assets" / "next_word.tsv"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_sentence_model import CORPUS, DICTIONARY, OCCURRENCES, load_pairs, segment
 
-MAX_PREFIX = 3
-MAX_CONTINUATION = 2
-PER_PREFIX = 8
-MIN_COUNT = 3
+TARGET = Path(__file__).resolve().parents[1] / "app/src/main/assets/next_word.tsv"
+MAX_KEY = 3
+MAX_NEXT = 4
+PER_KEY = 8
+MIN_COUNT = 1.5
+MIN_SHARE = 0.004    # of everything that follows the key, the end of the clause included
+PHRASE_WEIGHT = 0.1
+PAIR_WEIGHT = 3.0    # words in the 0c counts, after scaling, per word of our own clauses
+END = "$"
+# Names from example sentences and voice-assistant commands: far more common in the
+# clauses than in what people type, so never offered.
+NOT_OFFERED = set("湯姆 瑪麗 瑪莉 約翰 周杰倫 波士頓 世界語 法語 德語 鬧鐘 清單 播放 移除 靜音 音量 "
+                  "行事曆 聯絡人 有聲書 火車票 交流道 電子郵件 最新消息 天氣預報".split())
 
 
-def is_han(text: str) -> bool:
+def is_han(text):
     return bool(text) and all("㐀" <= ch <= "鿿" for ch in text)
 
 
-def build() -> str:
-    counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for line in SOURCE.read_text(encoding="utf-8").splitlines():
-        phrase, _, raw = line.partition(" ")
-        if len(phrase) < 2 or not is_han(phrase) or not raw.strip().isdigit():
-            continue
-        occurrences = int(raw)
-        for size in range(1, min(MAX_PREFIX, len(phrase) - 1) + 1):
-            rest = phrase[size:]
-            if len(rest) <= MAX_CONTINUATION:
-                counts[phrase[:size]][rest] += occurrences
+def load():
+    words = set()
+    for line in DICTIONARY.open(encoding="utf-8"):
+        if not line.startswith("#") and "\t" in line:
+            words.update(line.rstrip("\n").split("\t")[1].split(" "))
+    occ = {}
+    for line in OCCURRENCES.open(encoding="utf-8"):
+        parts = line.split()
+        if len(parts) == 2 and parts[1].isdigit():
+            occ[parts[0]] = int(parts[1])
+    total = sum(occ.values())
+    cost = lambda word: -math.log((occ.get(word, 0) + .3) / total)
+    with gzip.open(CORPUS, "rt", encoding="utf-8") as corpus:
+        clauses = [segment(line.strip(), words, cost) for line in corpus]
+    return occ, clauses
 
+
+def build(occ, clauses, weight=PAIR_WEIGHT):
+    after = collections.defaultdict(collections.Counter)
+    rest = collections.defaultdict(collections.Counter)
+    for clause in clauses:
+        for word, following in zip(clause, clause[1:] + [END]):
+            if len(word) <= MAX_KEY:
+                after[word][following] += 1
+            for size in range(1, min(MAX_KEY, len(word) - 1) + 1):
+                rest[word[:size]][word[size:]] += 1
+    more_single, more_pair, _ = load_pairs()
+    scale = weight * sum(map(len, clauses)) / sum(more_single.values())
+    for (word, following), count in more_pair.items():
+        if len(word) <= MAX_KEY:
+            after[word][following] += count * scale
+    for word, count in more_single.items():
+        for size in range(1, min(MAX_KEY, len(word) - 1) + 1):
+            rest[word[:size]][word[size:]] += count * scale
+    scale = PHRASE_WEIGHT * sum(map(len, clauses)) / sum(occ.values())
+    for phrase, count in occ.items():
+        for size in range(1, min(MAX_KEY, len(phrase) - 1) + 1):
+            if is_han(phrase):
+                rest[phrase[:size]][phrase[size:]] += count * scale
     rows = []
-    for prefix in sorted(counts):
-        ranked = sorted(
-            ((word, n) for word, n in counts[prefix].items() if n >= MIN_COUNT),
-            key=lambda item: (-item[1], item[0]),
-        )[:PER_PREFIX]
+    for key in sorted(after.keys() | rest.keys()):
+        if not is_han(key):
+            continue
+        both = after[key] + rest[key]
+        share = MIN_SHARE * sum(both.values())
+        ranked = sorted((-count, word) for word, count in both.items()
+                        if count >= share and (count >= MIN_COUNT or occ.get(key + word, 0) >= 3)
+                        and is_han(word) and len(word) <= MAX_NEXT
+                        and word not in NOT_OFFERED)[:PER_KEY]
         if ranked:
-            rows.append(f"{prefix}\t{' '.join(word for word, _ in ranked)}")
-
-    header = [
-        "# Next-word suggestions derived from McBopomofo phrase.occ (MIT License)",
-        "# Generated by tools/build_next_word_table.py; do not edit by hand.",
-        "# prefix<TAB>continuation1 continuation2 ...",
-    ]
+            rows.append(key + "\t" + " ".join(
+                ("+" if rest[key][word] > after[key][word] else "") + word for _, word in ranked))
+    header = ["# Next-word suggestions; sources and licenses: sentence_model_NOTICE.txt",
+              "# Generated by tools/build_next_word_table.py; do not edit by hand."]
     return "\n".join(header + rows) + "\n"
 
 
-def main() -> None:
-    generated = build()
+def lookup(table, previous):
+    found = []
+    for size in range(min(len(previous), MAX_KEY), 0, -1):
+        for word in table.get(previous[-size:], []):
+            if word.startswith("+") and size < len(previous):
+                continue
+            if word.lstrip("+") not in found:
+                found.append(word.lstrip("+"))
+        if len(found) >= PER_KEY:
+            break
+    return found[:PER_KEY]
+
+
+def parse(text):
+    return {line.split("\t")[0]: line.split("\t")[1].split(" ")
+            for line in text.splitlines() if not line.startswith("#")}
+
+
+def measure(old_text):
+    occ, clauses = load()
+    held = [clause for clause in clauses if zlib.crc32("".join(clause).encode()) % 10 == 0]
+    train = [clause for clause in clauses if zlib.crc32("".join(clause).encode()) % 10]
+    for name, text in (("old", old_text), ("new", build(occ, train))):
+        table = parse(text)
+        total, first, four, eight = 0, 0, 0, 0
+        for clause in held:
+            for word, following in zip(clause, clause[1:]):
+                found = lookup(table, word)
+                total += 1
+                first += found[:1] == [following]
+                four += following in found[:4]
+                eight += following in found
+        print(name, len(table), "keys", total, f"first={first/total:.1%} top4={four/total:.1%} top8={eight/total:.1%}")
+
+
+def main():
+    current = TARGET.read_text(encoding="utf-8") if TARGET.exists() else ""
+    if "--measure" in sys.argv:
+        return measure(current)
+    generated = build(*load())
     if "--check" in sys.argv:
-        current = TARGET.read_text(encoding="utf-8") if TARGET.exists() else ""
         if current != generated:
             raise SystemExit(f"{TARGET} is stale; run tools/build_next_word_table.py")
-        print("next_word.tsv is up to date")
-        return
+        return print("next_word.tsv is up to date")
     TARGET.write_text(generated, encoding="utf-8", newline="\n")
-    print(f"wrote {TARGET} ({len(generated.splitlines()) - 3} prefixes, {len(generated.encode('utf-8'))} bytes)")
+    print(f"wrote {TARGET} ({generated.count(chr(10)) - 2} keys, {len(generated.encode('utf-8'))} bytes)")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ object OpenSourceNotices {
         "程式庫（AndroidX、Material、Kotlin）" to "dependencies_NOTICE.txt",
         "注音字典（CC-CEDICT、McBopomofo）" to "zhuyin_cedict_LICENSE.txt",
         "片語讀音來源（libtabe）" to "libtabe_LICENSE.txt",
+        "整句選字（Common Voice、Tatoeba、MASSIVE、0c-ime-data）" to "sentence_model_NOTICE.txt",
         "鍵盤字型（思源黑體／Noto Sans TC）" to "keyboard_sans_FONT_NOTICE.txt",
         "SIL Open Font License 1.1（Noto Sans TC）" to "keyboard_sans_OFL.txt",
         "注音字型（ToneOZ 拼音文楷）" to "bopomofo_FONT_NOTICE.txt",

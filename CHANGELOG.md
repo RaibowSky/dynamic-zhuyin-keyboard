@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.5.0 (2027-01-02)
+
+- 整句選字 (whole-sentence choice): the first candidate now weighs how common each word is and how well it follows the previous one, instead of dictionary order alone. On 7,213 sentences kept out of the data, fully right first candidates rose from 57% to 81%. Word-pair counts from 靈犀注音's open data (0c-ime-data, CC BY-SA 4.0) are included. Words you add or keep choosing still move ahead. Everything stays on the phone.
+- 漏打聲調也能整句選字 (missing tones): a sentence with one tone left out is right at once in 79% of 3,239 test sentences (it used to offer only the first word), and 67% with no tones at all. Before the last tone is typed, ㄒㄧㄠˋㄙ offers 笑死 and ㄧㄠˋㄕ offers 要是, instead of only first-tone words (孝思, 藥師).
+- 手指學習 (touch learning): the borders between Zhuyin keys move toward where you usually land, learned from taps you keep and from a key you delete and replace with its neighbor. Drawn keys do not move and the middle of a key always selects it. Only the average offset per key is stored, on the phone; private fields are never learned from. Replaying 3,788 taps recorded on the public typing test, wrong keys fell from 226 to 152. Switch and clear button: 字體大小、鍵盤高度與外觀 → 手指學習.
+- Backspace deletes at once while next-word suggestions are showing, like iOS, and suggests again for what is left with the deleted character first. A × at the end of the suggestions brings the toolbar back without deleting.
+- A rare dictionary word no longer hides an everyday phrase with the same reading (就變 before 就便), and close alternatives come right after the first choice.
+- Half-typed words rank by how common they are (ㄕㄜˊㄇ offers 什麼, not 蛇麻), and the word just entered helps choose the next one (要 then ㄘㄜˋ offers 測).
+- Next-word suggestions are counted from real sentences instead of cut-up dictionary phrases (嗎 no longer suggests 啡). On held-out sentences the next word is among the first four suggestions 15% of the time, up from 1%. 嗎 and 呢 offer 「？」 first.
+- 噢 can be typed with ㄡ in any tone and 喔 with ㄛ in any tone; 齁、吼、哈、嗯、欸、耶、唷、嘿 also accept the tones people say them with.
+- 按鍵震動 (key vibration) has a strength setting: 關閉、輕、標準、強、最強.
+- Deleting a punctuation mark offers other common marks. Suggestions, such as 「？」 after 嗎, also appear when the last syllable was chosen without a tone.
+- 貼上目前內容 in the clipboard panel also pastes a copied picture, in apps that take pictures. When nothing can be pasted, the panel says so. Pictures are not kept in the clipboard history.
+- 嗎 typed with the first tone (ㄇㄚˉ) at the end of a sentence is chosen when it fits.
+- ㄅㄨˊ offers 不 first. Other words with the same reading (註明 beside 著名) come before single characters, often-chosen characters no longer split words such as 事件, and crude words are not guessed from a half-typed reading.
+- 單手鍵盤 (one-handed keyboard): a quick sideways swipe on the space key moves between left, full width and right, one step at a time; holding space and sliding still moves the caret. The empty strip has buttons to switch sides and to return to full width. The candidate row stays full width. Settings: 字體大小、鍵盤高度與外觀 → 單手鍵盤（關閉／靠左／靠右）.
+- 按鍵放大預覽 (key preview): pressing a character key shows an enlarged bubble above it, like iOS; edge keys lean inward. On by default, with a switch beside 按鍵預測.
+- Holding Backspace speeds up: after about two and a half seconds it deletes a word at a time (a Latin word, or up to four Chinese characters) instead of one character. Unconverted Zhuyin and selections still delete normally.
+- Key haptics use Android's built-in click effect on Android 10 and newer, for a crisper tap.
+- Narrow return keys shrink long labels such as 「下一步」 instead of clipping them.
+
 ## 1.4.0 (2026-11-19)
 
 Reported by toshine600, thank you:

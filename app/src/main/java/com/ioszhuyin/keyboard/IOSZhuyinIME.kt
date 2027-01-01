@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.os.VibrationEffect
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -39,7 +38,6 @@ open class IOSZhuyinIME : InputMethodService() {
     private var showingNextWordSuggestions: Boolean = false
     private var lastCommittedWord = ""
     private var nextWordCandidates: Set<String> = emptySet()
-    private var backspaceDismissedSuggestions = false
     private var modeBeforeEmoji = ZhuyinKeyboardView.Mode.ZHUYIN
     private var showFinalPage: Boolean = false
 
@@ -57,6 +55,8 @@ open class IOSZhuyinIME : InputMethodService() {
     private var editorComposingStart = -1
     private var editorComposingEnd = -1
     private val expectedCompositionUpdates = ExpectedCompositionUpdateTracker()
+    /** Reading -> how often each word was chosen for it; only readings with a record. */
+    private val learnedCountCache = HashMap<String, Map<String, Int>>()
     private val sortedCandidateCache = object : LinkedHashMap<String, List<String>>(
         CANDIDATE_CACHE_CAPACITY,
         0.75f,
@@ -91,6 +91,7 @@ open class IOSZhuyinIME : InputMethodService() {
                 learnContinuation(word)
                 CandidateLearningSettings.notifyRecordsChanged(this)
                 sortedCandidateCache.clear()
+                learnedCountCache.clear()
             }
         }.onFailure {
             Log.w(TAG, "Unable to record candidate learning", it)
@@ -121,6 +122,7 @@ open class IOSZhuyinIME : InputMethodService() {
         }.onFailure {
             Log.w(TAG, "Unable to load candidate learning", it)
         }.getOrDefault(emptyMap())
+        if (learnedCounts.isNotEmpty()) learnedCountCache[raw] = learnedCounts
         val learnedCandidates = runCatching {
             userDictionaryStore.getLearnedCandidates(lookupReadings)
         }.onFailure {
@@ -207,12 +209,14 @@ open class IOSZhuyinIME : InputMethodService() {
         cancel = { task ->
             mainHandler.removeCallbacks(task)
         },
-        onRepeat = { KeyboardSound.play(this, AudioManager.FX_KEYPRESS_DELETE) }
+        onRepeat = { KeyboardSound.play(this, AudioManager.FX_KEYPRESS_DELETE) },
+        deleteWord = { handleBackspaceWord() }
     )
 
     override fun onCreate() {
         super.onCreate()
         clipboardHistory = ClipboardHistory(this) { clipboardCaptureAllowed }
+        Thread({ ClipboardImage.clear(this) }, "clipboard-image-clear").start()
         NextWordTable.preload(this)
         @Suppress("DEPRECATION")
         vibrator = getSystemService(VIBRATOR_SERVICE) as? android.os.Vibrator
@@ -220,6 +224,7 @@ open class IOSZhuyinIME : InputMethodService() {
         migrateLegacyLearning()
         ZhuyinDictionary.initialize(this)
         ZhuyinDictionary.preloadForTyping(this, PREFIX_CANDIDATE_LIMIT)
+        Thread({ SentenceModel.load(applicationContext) }, "sentence-model-load").apply { isDaemon = true }.start()
         bopomofoTypeface = KeyboardFont.defaultTypeface(this)
     }
 
@@ -414,6 +419,7 @@ open class IOSZhuyinIME : InputMethodService() {
         view.onCandidateConfirm = { handleCandidateConfirm() }
         view.onCandidatePress = { candidateIndex -> handleCandidatePress(candidateIndex) }
         view.onCandidateExpansionToggle = { toggleCandidateExpansion() }
+        view.onSuggestionsDismiss = { dismissNextWordSuggestions() }
         view.onCandidatePageSwipe = { delta -> moveCandidatePage(delta) }
         view.onEnglishMode = { handleEnglishMode() }
         view.onNumberMode = { handleNumberMode() }
@@ -523,6 +529,10 @@ open class IOSZhuyinIME : InputMethodService() {
             preferredPrefixCandidatesForReading = ::userCandidatesForKey,
             prefixCandidatesForReading = ::prefixCandidatesForKey,
             wordByWord = correctingWordByWord,
+            model = SentenceModel.get(),
+            learnedCount = { reading, word -> learnedCountCache[reading]?.get(word) ?: 0 },
+            previous = lastCommittedWord,
+            dictionaryWords = { ZhuyinDictionary.getCandidates(it).orEmpty() },
             candidatesForReading = ::getSortedCandidates
         )
         candidateChoices = match?.choices.orEmpty()
@@ -719,7 +729,8 @@ open class IOSZhuyinIME : InputMethodService() {
             selectedIndex = selectedCandidateIndex,
             hasMore = allCandidates.size > pageSize,
             expanded = candidatesExpanded,
-            composing = composingText.isNotEmpty()
+            composing = composingText.isNotEmpty(),
+            dismissible = showingNextWordSuggestions && composingText.isEmpty()
         )
         view.setFinalPage(showFinalPage)
         view.keyPriors = if (keyPredictionEnabled && editorKeyboardMode == EditorKeyboardMode.ZHUYIN) {
@@ -851,6 +862,9 @@ open class IOSZhuyinIME : InputMethodService() {
             Log.w(TAG, "Editor rejected candidate commit")
             return CandidateCommitResult.EDITOR_REJECTED
         }
+        if (personalizationAllowed) {
+            TypingLog.committed(this, raw, candidateChoices.first().text, edit.committedText, edit.remainingText)
+        } else TypingLog.forget()
         val suffixState = CompositionEditing.suffixState(
             hasSuffix = edit.remainingText.isNotEmpty(),
             composingAccepted = transaction.suffixComposed,
@@ -890,8 +904,12 @@ open class IOSZhuyinIME : InputMethodService() {
                 } else {
                     // A synchronous callback already supplied the current bounds.
                 }
-                if (recordLearning && !choice.isProvisional) {
-                    wordSelected(edit.reading, edit.committedText)
+                if (recordLearning) {
+                    if (!choice.isProvisional) wordSelected(edit.reading, edit.committedText)
+                    // Not learned, since the last syllable has no tone yet, but still what comes next follows.
+                    else lastCommittedWord = edit.committedText.takeIf {
+                        personalizationAllowed && NextWordSuggestions.eligible(it)
+                    }.orEmpty()
                 }
                 // Picking part of the reading means the sentence was wrong:
                 // offer the rest word by word instead of as another sentence.
@@ -911,8 +929,12 @@ open class IOSZhuyinIME : InputMethodService() {
                     editorSelectionStart = cursor
                     editorSelectionEnd = cursor
                 }
-                if (recordLearning && !choice.isProvisional) {
-                    wordSelected(edit.reading, edit.committedText)
+                if (recordLearning) {
+                    if (!choice.isProvisional) wordSelected(edit.reading, edit.committedText)
+                    // Not learned, since the last syllable has no tone yet, but still what comes next follows.
+                    else lastCommittedWord = edit.committedText.takeIf {
+                        personalizationAllowed && NextWordSuggestions.eligible(it)
+                    }.orEmpty()
                 }
                 resetToInitial()
                 if (provideFeedback) vibrateLight()
@@ -948,7 +970,7 @@ open class IOSZhuyinIME : InputMethodService() {
     }
 
     private fun isKnownUntonedSyllable(value: String): Boolean =
-        value in STANDALONE_FINALS || ZhuyinDictionary.getCandidates(value) != null
+        value in STANDALONE_FINALS || ZhuyinComposition.isSyllable(value, ZhuyinDictionary.getCandidates(value))
 
     private fun recomputePageFromComposing() {
         val prefix = composingText.substring(0, composingSelection().first)
@@ -957,17 +979,6 @@ open class IOSZhuyinIME : InputMethodService() {
     }
 
     private fun handleBackspaceDown() {
-        if (backspaceDismissedSuggestions) return
-        if (composingText.isEmpty() && showingNextWordSuggestions) {
-            // The first press only dismisses predictions; holding it must not
-            // start deleting until the key is released and pressed again.
-            stopBackspaceRepeat()
-            backspaceDismissedSuggestions = true
-            lastCommittedWord = ""
-            showNextWordSuggestions()
-            vibrateLight()
-            return
-        }
         backspaceRepeater.press()
     }
 
@@ -977,7 +988,53 @@ open class IOSZhuyinIME : InputMethodService() {
 
     private fun stopBackspaceRepeat() {
         backspaceRepeater.release()
-        backspaceDismissedSuggestions = false
+    }
+
+    /** Puts the tools back without touching the text. */
+    private fun dismissNextWordSuggestions() {
+        lastCommittedWord = ""
+        showNextWordSuggestions()
+        vibrateLight()
+    }
+
+    /**
+     * After Backspace took the last character of the suggested-for word: suggest for what is
+     * left of it, the removed character first so a slip is one tap to undo.
+     */
+    private fun suggestAfterBackspace() {
+        val removed = lastCommittedWord.takeLast(1)
+        lastCommittedWord = lastCommittedWord.dropLast(1)
+        showNextWordSuggestions(restore = removed)
+    }
+
+    /** A long-held Backspace deletes whole words; composition and selections keep the normal path. */
+    private fun handleBackspaceWord() {
+        val ic = currentInputConnection
+        if (ic == null || composingText.isNotEmpty() || editorSelectionStart != editorSelectionEnd) {
+            handleBackspace()
+            return
+        }
+        if (!synchronizePendingComposition() || composingText.isNotEmpty()) {
+            handleBackspace()
+            return
+        }
+        var units = 0
+        val deleted = safeEditorOperation("backspace word") {
+            if (!ic.getSelectedText(0).isNullOrEmpty()) return@safeEditorOperation false
+            val before = ic.getTextBeforeCursor(MAX_BACKSPACE_CONTEXT, 0)
+            units = WordBackspace.codeUnitsToDelete(before)
+            TypingLog.textRemoved(before?.takeLast(units)?.toString().orEmpty())
+            units > 0 && ic.deleteSurroundingText(units, 0)
+        }
+        if (!deleted) {
+            handleBackspace()
+            return
+        }
+        if (showingNextWordSuggestions) {
+            lastCommittedWord = ""
+            showNextWordSuggestions()
+        } else syncKeyboardView()
+        vibrateLight()
     }
 
     private fun handleBackspace() {
@@ -986,6 +1043,7 @@ open class IOSZhuyinIME : InputMethodService() {
             val (start, end) = composingSelection()
             if (start == 0 && end == 0) return
             val deleteStart = if (start == end) start - 1 else start
+            if (personalizationAllowed) TypingLog.readingEdited(composingText.toString())
             composingText.delete(deleteStart, end)
             composingSelectionStart = deleteStart
             composingSelectionEnd = deleteStart
@@ -996,6 +1054,9 @@ open class IOSZhuyinIME : InputMethodService() {
             )
         } else {
             val ic = currentInputConnection
+            val suggestAgain = showingNextWordSuggestions && isAtLastCommittedWord()
+            var removedMark = ""
+            var textLeft = ""
             if (ic != null) {
                 val collapsedSelection = EditorSelectionBehavior.collapsedAfterDeletingSelection(
                     editorSelectionStart,
@@ -1008,6 +1069,12 @@ open class IOSZhuyinIME : InputMethodService() {
                     } else {
                         val beforeCursor = ic.getTextBeforeCursor(MAX_BACKSPACE_CONTEXT, 0)
                         val codeUnits = UnicodeBackspace.codeUnitsToDelete(beforeCursor)
+                        val removed = beforeCursor?.takeLast(codeUnits)?.toString().orEmpty()
+                        TypingLog.textRemoved(removed)
+                        if (NextWordSuggestions.isMark(removed)) {
+                            removedMark = removed
+                            textLeft = beforeCursor?.dropLast(codeUnits)?.toString().orEmpty()
+                        }
                         when {
                             codeUnits > 0 -> ic.deleteSurroundingText(codeUnits, 0)
                             else -> ic.deleteSurroundingTextInCodePoints(1, 0)
@@ -1030,7 +1097,18 @@ open class IOSZhuyinIME : InputMethodService() {
                     }
                 }
             }
-            syncKeyboardView()
+            when {
+                removedMark.isNotEmpty() -> {
+                    lastCommittedWord = NextWordSuggestions.tail(textLeft)
+                    showNextWordSuggestions(removedMark = removedMark)
+                }
+                suggestAgain -> suggestAfterBackspace()
+                showingNextWordSuggestions -> {
+                    lastCommittedWord = ""
+                    showNextWordSuggestions()
+                }
+                else -> syncKeyboardView()
+            }
         }
         vibrateLight()
     }
@@ -1185,7 +1263,7 @@ open class IOSZhuyinIME : InputMethodService() {
             currentInputConnection?.commitText(word, 1) == true
         }
         if (!committed) return
-        if (word in NextWordSuggestions.PUNCTUATION_FALLBACK) {
+        if (NextWordSuggestions.isMark(word)) {
             lastCommittedWord = ""
         } else if (personalizationAllowed) {
             if (CandidateLearningSettings.isEnabled(this)) {
@@ -1197,18 +1275,23 @@ open class IOSZhuyinIME : InputMethodService() {
         vibrateLight()
     }
 
-    private fun showNextWordSuggestions() {
+    private fun showNextWordSuggestions(restore: String = "", removedMark: String = "") {
         if (composingText.isNotEmpty()) return
         val mode = keyboardView?.getMode() ?: return
         val previous = lastCommittedWord
         nextWordCandidates = if (personalizationAllowed && mode == ZhuyinKeyboardView.Mode.ZHUYIN &&
             isAtLastCommittedWord()
         ) {
+            if (removedMark.isNotEmpty()) NextWordSuggestions.marksInsteadOf(removedMark, previous).toSet() else {
             val learned = runCatching {
                 userDictionaryStore.getLearnedCandidates(listOf(NextWordSuggestions.learningKey(previous)))
             }.getOrDefault(emptyList())
-            NextWordSuggestions.suggest(previous, learned, NextWordTable.continuations(this, previous))
-                .ifEmpty { NextWordSuggestions.PUNCTUATION_FALLBACK }.toSet()
+            NextWordSuggestions.withRestored(
+                restore,
+                NextWordSuggestions.suggest(previous, learned, NextWordTable.continuations(this, previous))
+                    .ifEmpty { NextWordSuggestions.punctuationAfter(previous) }
+            ).toSet()
+            }
         } else emptySet()
         allCandidates = nextWordCandidates.toList()
         candidateChoices = emptyList()
@@ -1341,15 +1424,50 @@ open class IOSZhuyinIME : InputMethodService() {
 
     private fun pasteClipboard() {
         if (editorKeyboardMode != EditorKeyboardMode.ZHUYIN) return
-        val text = runCatching {
-            val clip = (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
-            if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.toString() else null
-        }.getOrNull()
+        val clip = runCatching {
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+        }.getOrNull()?.takeIf { it.itemCount > 0 }
+        val uri = clip?.getItemAt(0)?.uri
+        if (uri != null && ClipboardImage.isImage(clip.description)) {
+            pasteImage(uri, clip.description)
+            return
+        }
+        val text = clip?.getItemAt(0)?.text?.toString()
         if (text.isNullOrEmpty()) {
-            android.widget.Toast.makeText(this, "剪貼簿沒有可貼上的文字", android.widget.Toast.LENGTH_SHORT).show()
+            inputContainer?.showHint("沒有可貼上的內容")
             return
         }
         pasteHistoryText(text)
+    }
+
+    private fun pasteImage(uri: android.net.Uri, description: android.content.ClipDescription) {
+        if (!personalizationAllowed || !drainComposing(recordLearning = false)) return
+        lastCommittedWord = ""
+        val info = currentInputEditorInfo
+        val type = ClipboardImage.acceptedType(this, uri, description, info)
+        if (type == null) {
+            pasteImageThroughApp(uri)
+            return
+        }
+        Thread({
+            val file = ClipboardImage.copy(this, uri, type)
+            mainHandler.post {
+                val connection = currentInputConnection
+                // The user may have moved to another text box while the picture was copied.
+                if (connection == null || currentInputEditorInfo !== info) return@post
+                if (file == null || !safeEditorOperation("paste image") {
+                        ClipboardImage.commit(this, connection, info, file, type)
+                    }
+                ) pasteImageThroughApp(uri)
+            }
+        }, "clipboard-image").start()
+    }
+
+    private fun pasteImageThroughApp(uri: android.net.Uri) {
+        val pasted = safeEditorOperation("paste image through app") {
+            currentInputConnection?.let { ClipboardImage.pasteThroughApp(it, uri) } == true
+        }
+        if (!pasted) inputContainer?.showHint("這裡不能貼圖片")
     }
 
     private fun pasteHistoryText(text: String) {
@@ -1484,21 +1602,11 @@ open class IOSZhuyinIME : InputMethodService() {
 
     private fun vibrateLight(force: Boolean = false) {
         if (!force && keyboardView?.consumeCommittingHaptic() == true) return
-        try {
-            val currentVibrator = vibrator ?: return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                currentVibrator.vibrate(
-                    VibrationEffect.createOneShot(8L, VibrationEffect.DEFAULT_AMPLITUDE)
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                currentVibrator.vibrate(8L)
-            }
-        } catch (e: Exception) {
-        }
+        KeyHaptics.play(this, vibrator)
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        if (!restarting) TypingLog.forget()
         inputContainer?.closeClipboard()
         lastCommittedWord = ""
         nextWordCandidates = emptySet()
@@ -1506,6 +1614,7 @@ open class IOSZhuyinIME : InputMethodService() {
         stopBackspaceRepeat()
         super.onStartInput(attribute, restarting)
         sortedCandidateCache.clear()
+        learnedCountCache.clear()
         userCandidateCache.clear()
         if (!restarting && composingText.isNotEmpty()) {
             resetToInitial()
@@ -1539,6 +1648,9 @@ open class IOSZhuyinIME : InputMethodService() {
         keyboardView?.returnConfirmsComposition = !ReturnKeyOptions.confirmThenNewline(this)
         updateReranker()
         keyPredictionEnabled = KeyPredictionOptions.enabled(this)
+        keyboardView?.keyPreviewEnabled = KeyPreviewOptions.enabled(this)
+        keyboardView?.touchLearning = if (TouchLearningStore.enabled(this)) TouchLearningStore.load(this) else null
+        keyboardView?.recordTouches = personalizationAllowed
         if (composingText.isEmpty() && !editorCompositionPending) {
             resetToInitial()
         } else if (composingText.isEmpty()) {
@@ -1656,6 +1768,10 @@ open class IOSZhuyinIME : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        keyboardView?.touchLearning?.let {
+            it.confirm()
+            TouchLearningStore.save(this, it)
+        }
         inputContainer?.closeClipboard()
         lastCommittedWord = ""
         keyboardView?.cancelCursorGesture()
@@ -1672,6 +1788,7 @@ open class IOSZhuyinIME : InputMethodService() {
         stopBackspaceRepeat()
         finishComposingForLifecycle()
         resetToInitial()
+        TypingLog.forget()
         personalizationAllowed = false
         clipboardCaptureAllowed = true
         super.onFinishInput()

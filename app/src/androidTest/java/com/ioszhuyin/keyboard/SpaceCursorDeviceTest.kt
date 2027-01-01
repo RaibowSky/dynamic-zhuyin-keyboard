@@ -71,6 +71,40 @@ class SpaceCursorDeviceTest {
         assertEquals(listOf(2, -3), moves)
     }
 
+    @Test fun quickSwipeOnSpaceMovesOneHandedStepByStepWithoutTyping() = withKeyboard { view, space ->
+        val context = view.context
+        val before = KeyboardMetrics.oneHandedSide(context)
+        var spaces = 0
+        instrumentation.runOnMainSync {
+            KeyboardMetrics.setOneHandedSide(context, OneHandedLayout.OFF)
+            view.refresh()
+            view.onSpace = { spaces++ }
+            view.onCursorGestureStart = { true }
+        }
+        val far = 80f * view.resources.displayMetrics.density
+        fun swipe(distance: Float): String {
+            val x = space.centerX() - distance / 2
+            touch(view, MotionEvent.ACTION_DOWN, x, space.centerY())
+            touch(view, MotionEvent.ACTION_MOVE, x + distance / 2, space.centerY())
+            touch(view, MotionEvent.ACTION_UP, x + distance, space.centerY())
+            instrumentation.waitForIdleSync()
+            return KeyboardMetrics.oneHandedSide(context)
+        }
+        try {
+            assertEquals(OneHandedLayout.RIGHT, swipe(far))
+            assertEquals(OneHandedLayout.RIGHT, swipe(far))
+            assertEquals(OneHandedLayout.OFF, swipe(-far))
+            assertEquals(OneHandedLayout.LEFT, swipe(-far))
+            assertEquals(OneHandedLayout.OFF, swipe(far))
+            assertEquals(0, spaces)
+            // A finger that only rolls a little still types a space.
+            assertEquals(OneHandedLayout.OFF, swipe(far / 4))
+            assertEquals(1, spaces)
+        } finally {
+            instrumentation.runOnMainSync { KeyboardMetrics.setOneHandedSide(context, before) }
+        }
+    }
+
     @Test fun hidingKeyboardBeforeTimeoutCancelsActivationAndSpace() = withKeyboard { view, space ->
         var starts = 0
         var spaces = 0

@@ -318,6 +318,112 @@ internal object KeyboardHitTesting {
     }
 }
 
+/**
+ * One-handed mode shrinks the keys toward one edge. The candidate row and
+ * toolbar keep the full width; the freed strip holds "move" and "full" buttons.
+ */
+internal object OneHandedLayout {
+    const val OFF = "off"
+    const val LEFT = "left"
+    const val RIGHT = "right"
+    /** Share of the width the strip may take, and its cap in dp on wide screens. */
+    const val STRIP_FRACTION = 0.18f
+    const val MAX_STRIP_DP = 80f
+
+    fun normalize(side: String?): String = when (side) {
+        LEFT, RIGHT -> side
+        else -> OFF
+    }
+
+    fun otherSide(side: String): String = if (normalize(side) == LEFT) RIGHT else LEFT
+
+    /** Left, full width and right lie in a row; a swipe on the space key moves one step along it. */
+    fun afterSwipe(side: String, direction: Int): String {
+        val row = listOf(LEFT, OFF, RIGHT)
+        return row[(row.indexOf(normalize(side)) + direction).coerceIn(row.indices)]
+    }
+
+    fun stripWidth(width: Float, maxStripPx: Float): Float =
+        minOf(width * STRIP_FRACTION, maxStripPx).coerceAtLeast(0f)
+
+    /** Left and right edges of the key area. */
+    fun keyArea(width: Float, side: String, maxStripPx: Float): Pair<Float, Float> {
+        val strip = stripWidth(width, maxStripPx)
+        return when (normalize(side)) {
+            LEFT -> 0f to width - strip
+            RIGHT -> strip to width
+            else -> 0f to width
+        }
+    }
+
+    /** Left and right edges of the button strip, or null when the mode is off. */
+    fun stripArea(width: Float, side: String, maxStripPx: Float): Pair<Float, Float>? {
+        val strip = stripWidth(width, maxStripPx)
+        return when (normalize(side)) {
+            LEFT -> width - strip to width
+            RIGHT -> 0f to strip
+            else -> null
+        }
+    }
+}
+
+/**
+ * iOS-style key preview: a wider bubble that grows up out of the pressed key,
+ * kept inside the view so edge keys lean inward.
+ */
+internal object KeyCalloutLayout {
+    const val WIDTH_SCALE = 1.4f
+    const val HEIGHT_SCALE = 1.05f
+
+    data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+    fun bubble(keyLeft: Float, keyTop: Float, keyRight: Float, keyBottom: Float, viewWidth: Float): Box {
+        val keyWidth = keyRight - keyLeft
+        val width = minOf(keyWidth * WIDTH_SCALE, viewWidth)
+        val height = (keyBottom - keyTop) * HEIGHT_SCALE
+        var left = (keyLeft + keyRight) / 2f - width / 2f
+        left = left.coerceIn(0f, (viewWidth - width).coerceAtLeast(0f))
+        // Never narrower than the key it grows from.
+        left = minOf(left, keyLeft).coerceAtLeast(0f)
+        val right = maxOf(left + width, keyRight).coerceAtMost(viewWidth)
+        val bottom = keyTop
+        val top = (bottom - height).coerceAtLeast(0f)
+        return Box(left, top, right, bottom)
+    }
+}
+
+/**
+ * Holding Backspace starts with single characters, then speeds up to whole words
+ * (a Latin word or a short run of Chinese characters), like iOS.
+ */
+internal object WordBackspace {
+    const val MAX_CJK_RUN = 4
+
+    /** UTF-16 units to delete for one word step, or 0 to fall back to one character. */
+    fun codeUnitsToDelete(beforeCursor: CharSequence?): Int {
+        if (beforeCursor.isNullOrEmpty()) return 0
+        var end = beforeCursor.length
+        while (end > 0 && beforeCursor[end - 1] == ' ') end--
+        if (end == 0) return beforeCursor.length
+        val last = beforeCursor[end - 1]
+        var start = end
+        when {
+            isLatinWordChar(last) -> while (start > 0 && isLatinWordChar(beforeCursor[start - 1])) start--
+            isCjk(last) -> {
+                var count = 0
+                while (start > 0 && count < MAX_CJK_RUN && isCjk(beforeCursor[start - 1])) {
+                    start--; count++
+                }
+            }
+            else -> return 0
+        }
+        return beforeCursor.length - start
+    }
+
+    private fun isLatinWordChar(c: Char): Boolean = c.isLetterOrDigit() && !isCjk(c) && c.code < 0x3000
+    private fun isCjk(c: Char): Boolean = c.code in 0x4E00..0x9FFF || c.code in 0x3400..0x4DBF
+}
+
 internal object IosAuxiliaryLayout {
     /** Like iOS, these full-width marks end the trip to the number/symbol page and go back to Zhuyin. */
     private val RETURN_TO_ZHUYIN = setOf("。", "，", "、", "？", "！")
@@ -662,7 +768,11 @@ internal class BackspaceRepeater(
     /** Runs before each automatic repeat; the first press already gave touch-down feedback. */
     private val onRepeat: () -> Unit = {},
     private val initialDelayMillis: Long = 400L,
-    private val repeatDelayMillis: Long = 80L
+    private val repeatDelayMillis: Long = 80L,
+    /** After this many single-character repeats, each step deletes a word instead. */
+    private val repeatsBeforeWords: Int = 25,
+    private val wordDelayMillis: Long = 150L,
+    private val deleteWord: () -> Unit = deleteOnce
 ) {
     private var held = false
     private var repeatTask: Runnable? = null
@@ -671,12 +781,19 @@ internal class BackspaceRepeater(
         release()
         held = true
         deleteOnce()
+        var repeats = 0
         val task = object : Runnable {
             override fun run() {
                 if (!held) return
                 onRepeat()
-                deleteOnce()
-                schedule(this, repeatDelayMillis)
+                if (repeats >= repeatsBeforeWords) {
+                    deleteWord()
+                    schedule(this, wordDelayMillis)
+                } else {
+                    repeats++
+                    deleteOnce()
+                    schedule(this, repeatDelayMillis)
+                }
             }
         }
         repeatTask = task

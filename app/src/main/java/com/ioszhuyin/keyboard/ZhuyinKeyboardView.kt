@@ -6,6 +6,7 @@ import android.graphics.*
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -117,6 +118,10 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
     private var composingActive = false
     private var candidatePageStart: Int = 0
     private var hasMoreCandidates: Boolean = false
+    /** Next-word suggestions end in a button that brings the tools back; more of them are a swipe away. */
+    private var suggestionsDismissible = false
+    /** 「設定」 appears under the finger that dismissed them, so a double tap must not reach it. */
+    private var suggestionsDismissedAt = 0L
     private var selectedCandidateIndex: Int = -1
     private var candidateExpanded: Boolean = false
 
@@ -126,7 +131,8 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         selectedIndex: Int,
         hasMore: Boolean,
         expanded: Boolean,
-        composing: Boolean = false
+        composing: Boolean = false,
+        dismissible: Boolean = false
     ) {
         if (candidates != newCandidates || candidateExpanded != expanded) {
             candidateScrollOffset = 0f
@@ -138,6 +144,7 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         selectedCandidateIndex = selectedIndex
         hasMoreCandidates = hasMore
         candidateExpanded = expanded && hasMore
+        suggestionsDismissible = dismissible && !candidateExpanded
     }
 
     /** iOS-style page switch: false = 聲母頁, true = 韻母/聲調頁 */
@@ -166,10 +173,15 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
      * key's edge goes to the likelier neighbor; the drawn keys do not change.
      */
     var keyPriors: Map<String, Double> = emptyMap()
+    /** This person's usual offset per key; null when the setting is off. */
+    internal var touchLearning: TouchLearning? = null
+    /** False in private fields, where taps are used but not remembered. */
+    var recordTouches = false
     var onReturn: (() -> Unit)? = null
     var onCandidateConfirm: (() -> Unit)? = null
     var onCandidatePress: ((Int) -> Unit)? = null
     var onCandidateExpansionToggle: (() -> Unit)? = null
+    var onSuggestionsDismiss: (() -> Unit)? = null
     var onCandidatePageSwipe: ((Int) -> Unit)? = null
     var onNumberMode: (() -> Unit)? = null
     var onSymbolMode: (() -> Unit)? = null
@@ -308,6 +320,22 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
     private val toolKeys = mutableListOf<ToolKey>()
     private var toolbarRect = RectF()
     private val paintToolbar = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private enum class OneHandedAction { MOVE, FULL }
+    private data class OneHandedButton(val action: OneHandedAction, val rect: RectF)
+    private val oneHandedButtons = mutableListOf<OneHandedButton>()
+    private val paintOneHandedIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private var oneHandedSide: String = KeyboardMetrics.oneHandedSide(context)
+
+    /** iOS-style enlarged preview above a pressed character key. */
+    var keyPreviewEnabled: Boolean = true
+        set(value) { field = value; invalidate() }
+    private val calloutPath = Path()
+    private val calloutPart = Path()
+    private val calloutRect = RectF()
     private var candidateBarRect: RectF = RectF()
     private var candidateToggleRect: RectF = RectF()
     private data class CandidateCell(val candidateIndex: Int, val rect: RectF)
@@ -377,6 +405,11 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         val previousPressedKeyIdx = pressedKeyIdx
 
         val padX = dp(metrics.keyboardHorizontalPadding)
+        oneHandedSide = KeyboardMetrics.oneHandedSide(context)
+        val maxStrip = dp(OneHandedLayout.MAX_STRIP_DP)
+        val (areaLeft, areaRight) = OneHandedLayout.keyArea(width, oneHandedSide, maxStrip)
+        val areaWidth = areaRight - areaLeft
+        oneHandedButtons.clear()
         val padTopMetric = dp(metrics.keyboardTopPadding) * layoutHeightScale
         val padBottomMetric = dp(metrics.keyboardBottomPadding) * layoutHeightScale + systemBottomInset
         val rowSpacing = dp(metrics.verticalGap) * layoutHeightScale
@@ -440,11 +473,11 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         for ((r, row) in rows.withIndex()) {
             val n = columnCountForCurrentMode()
             val totalSpacing = keySpacing * (n + 1)
-            val keyW = (width - 2 * padX - totalSpacing) / n
+            val keyW = (areaWidth - 2 * padX - totalSpacing) / n
             for (key in row.keys) {
                 val slot = key.slot
                 val sym = key.label
-                val x = padX + keySpacing + slot * (keyW + keySpacing)
+                val x = areaLeft + padX + keySpacing + slot * (keyW + keySpacing)
                 val spanSpacing = keySpacing * (key.span - 1f).coerceAtLeast(0f)
                 val rect = RectF(x, y, x + keyW * key.span + spanSpacing, y + keyH)
                 val isTone = mode == Mode.ZHUYIN && sym in ZhuyinDynamicLayout.TONES
@@ -534,9 +567,9 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         }
         val totalW = weights.sum()
         val totalSpacing = controlSpacing * (weights.size + 1)
-        var x = padX + controlSpacing
+        var x = areaLeft + padX + controlSpacing
         for (i in weights.indices) {
-            val w = (width - 2 * padX - totalSpacing) * (weights[i] / totalW)
+            val w = (areaWidth - 2 * padX - totalSpacing) * (weights[i] / totalW)
             val rect = RectF(x, y, x + w, y + controlH)
             controlKeys.add(ControlKey(labels[i], actions[i], rect))
             x += w + controlSpacing
@@ -564,8 +597,8 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         keyHitBoxes = KeyboardHitTesting.expandEnabledHits(
             boxes = keyVisualBoxes,
             rows = zhuyinKeys.map { it.row },
-            leftBound = 0f,
-            rightBound = width.toFloat(),
+            leftBound = areaLeft,
+            rightBound = areaRight,
             topBound = keyTop - rowSpacing,
             bottomBound = rowSplit
         )
@@ -580,11 +613,25 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
                 )
             },
             rows = List(controlKeys.size) { 0 },
-            leftBound = 0f,
-            rightBound = width.toFloat(),
+            leftBound = areaLeft,
+            rightBound = areaRight,
             topBound = rowSplit,
             bottomBound = height - systemBottomInset
         )
+        OneHandedLayout.stripArea(width, oneHandedSide, maxStrip)?.let { (stripLeft, stripRight) ->
+            val top = keyTop
+            val bottom = controlKeys.maxOfOrNull { it.rect.bottom } ?: keyBottom
+            val size = minOf(stripRight - stripLeft - dp(12f), dp(48f), (bottom - top) / 2.5f)
+            if (size > 0f) {
+                val cx = (stripLeft + stripRight) / 2f
+                val cy = (top + bottom) / 2f
+                val gap = size * 0.35f
+                oneHandedButtons += OneHandedButton(OneHandedAction.MOVE,
+                    RectF(cx - size / 2, cy - gap / 2 - size, cx + size / 2, cy - gap / 2))
+                oneHandedButtons += OneHandedButton(OneHandedAction.FULL,
+                    RectF(cx - size / 2, cy + gap / 2, cx + size / 2, cy + gap / 2 + size))
+            }
+        }
         remapHeldContacts(previousKeyLabels, currentKeyLabels)
         layoutCandidateCells()
         updateTextSizes()
@@ -634,8 +681,9 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
 
         val padInner = dp(metrics.candidateInnerPadding)
         val gap = dp(metrics.candidateGap)
-        val toggleWidth = if (hasMoreCandidates) dp(metrics.candidateMoreWidth) else 0f
-        if (hasMoreCandidates) {
+        val hasEndButton = hasMoreCandidates || suggestionsDismissible
+        val toggleWidth = if (hasEndButton) dp(metrics.candidateMoreWidth) else 0f
+        if (hasEndButton) {
             candidateToggleRect = RectF(
                 candidateBarRect.right - padInner - toggleWidth,
                 candidateBarRect.top + padInner,
@@ -645,7 +693,7 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         }
 
         val columns = min(candidates.size, ImeBehavior.candidatePageSize(candidates))
-        val gridRight = if (hasMoreCandidates) {
+        val gridRight = if (hasEndButton) {
             candidateBarRect.right - padInner - toggleWidth - gap
         } else {
             candidateBarRect.right - padInner
@@ -874,7 +922,8 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
                     palette.candidateToggle,
                     dp(metrics.candidateCornerRadius)
                 )
-                drawCandidateToggleIcon(canvas, candidateToggleRect, candidateExpanded)
+                if (suggestionsDismissible) drawDismissIcon(canvas, candidateToggleRect)
+                else drawCandidateToggleIcon(canvas, candidateToggleRect, candidateExpanded)
             }
         }
 
@@ -932,6 +981,11 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         // 控制列
         for ((i, k) in controlKeys.withIndex()) {
             paintControlText.typeface = KeyboardFont.choose(k.label, customTypeface, systemFallback(k.label))
+            // Narrow keys (one-handed mode) shrink a long label like 「下一步」 instead of clipping it.
+            paintControlText.textSize = min(controlH * 0.50f, dp(metrics.controlFontSize))
+            val labelWidth = paintControlText.measureText(k.label)
+            val roomForLabel = (k.rect.width() - dp(6f)).coerceAtLeast(1f)
+            if (labelWidth > roomForLabel) paintControlText.textSize *= roomForLabel / labelWidth
             val isPressed = (i == pressedControlIdx)
             when (k.action) {
                 ControlAction.SPACE -> {
@@ -967,9 +1021,77 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
             }
         }
 
+        // The 123 / #+= keys in the grid share this paint: restore the full size.
+        paintControlText.textSize = min(controlH * 0.50f, dp(metrics.controlFontSize))
+        drawOneHandedButtons(canvas)
+        drawKeyCallout(canvas)
+
         // === 聲調浮動面板 ===
         // iOS 26 風格: 聲調在 controlKeys 內, 不需要額外繪製
         // (toneRects 已清空)
+    }
+
+    /**
+     * Draws the pressed character key as a bubble that rises above it with a
+     * larger label, covering the key's own label like iOS.
+     */
+    private fun drawKeyCallout(canvas: Canvas) {
+        if (!keyPreviewEnabled) return
+        val key = zhuyinKeys.getOrNull(pressedKeyIdx) ?: return
+        if (key.label.isEmpty() || key.isToggle || key.label in setOf("⌫", "#+=", "123")) return
+        val r = key.rect
+        val box = KeyCalloutLayout.bubble(r.left, r.top, r.right, r.bottom, width.toFloat())
+        if (box.bottom - box.top < r.height() * 0.5f) return
+        calloutRect.set(box.left, box.top, box.right, box.bottom)
+        val radius = cornerRadius * 1.6f
+        val neck = (r.height() * 0.25f).coerceAtMost(box.bottom - box.top - radius)
+
+        // Bubble body, the neck that narrows back to the key, and the key, merged into one outline.
+        calloutPath.reset()
+        calloutPath.addRoundRect(calloutRect, radius, radius, Path.Direction.CW)
+        calloutPart.reset()
+        calloutPart.moveTo(box.left, box.bottom - neck)
+        calloutPart.lineTo(box.right, box.bottom - neck)
+        calloutPart.lineTo(r.right, r.top + neck * 0.6f)
+        calloutPart.lineTo(r.left, r.top + neck * 0.6f)
+        calloutPart.close()
+        calloutPath.op(calloutPart, Path.Op.UNION)
+        calloutPart.reset()
+        calloutPart.addRoundRect(r, cornerRadius, cornerRadius, Path.Direction.CW)
+        calloutPath.op(calloutPart, Path.Op.UNION)
+
+        paintRoundRect.style = Paint.Style.FILL
+        paintRoundRect.color = CALLOUT_SHADOW
+        canvas.save()
+        canvas.translate(0f, dp(1.5f))
+        canvas.drawPath(calloutPath, paintRoundRect)
+        canvas.restore()
+        paintRoundRect.color = colorKeyBg
+        canvas.drawPath(calloutPath, paintRoundRect)
+        paintRoundRect.style = Paint.Style.STROKE
+        paintRoundRect.strokeWidth = dp(0.75f)
+        paintRoundRect.color = CALLOUT_OUTLINE
+        canvas.drawPath(calloutPath, paintRoundRect)
+        paintRoundRect.style = Paint.Style.FILL
+
+        val isZhuyin = mode == Mode.ZHUYIN && key.label.all { it in 'ㄅ'..'ㄩ' || it in TONE_CHARS }
+        val labelPaint = if (isZhuyin) paintZhuyinText else paintKeyText
+        val savedSize = labelPaint.textSize
+        labelPaint.color = colorKeyText
+        labelPaint.typeface = if (mode == Mode.EMOJI) Typeface.DEFAULT else
+            KeyboardFont.choose(key.label, customTypeface, if (isZhuyin) bopomofoTypeface else systemFallback(key.label))
+        labelPaint.textSize = (if (isZhuyin) dp(metrics.zhuyinFontSize) else savedSize) * 1.3f
+        labelPaint.getTextBounds(key.label, 0, key.label.length, zhuyinGlyphBounds)
+        val fit = minOf(1f,
+            (calloutRect.width() - dp(6f)).coerceAtLeast(1f) / zhuyinGlyphBounds.width().coerceAtLeast(1),
+            (calloutRect.height() - dp(8f)).coerceAtLeast(1f) / zhuyinGlyphBounds.height().coerceAtLeast(1))
+        labelPaint.textSize *= fit
+        labelPaint.getTextBounds(key.label, 0, key.label.length, zhuyinGlyphBounds)
+        canvas.drawText(key.label,
+            calloutRect.centerX() - zhuyinGlyphBounds.exactCenterX(),
+            calloutRect.centerY() - zhuyinGlyphBounds.exactCenterY(),
+            labelPaint)
+        labelPaint.textSize = savedSize
     }
 
     private fun drawRoundRect(canvas: Canvas, r: RectF, color: Int, radius: Float) {
@@ -981,6 +1103,20 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         paintRoundRect.color = color
         paintRoundRect.style = Paint.Style.FILL
         canvas.drawRect(r, paintRoundRect)
+    }
+
+    private fun drawDismissIcon(canvas: Canvas, rect: RectF) {
+        val half = min(rect.width(), rect.height()) * 0.15f
+        val x = rect.centerX()
+        val y = rect.centerY()
+        paintRoundRect.color = colorKeyText
+        paintRoundRect.style = Paint.Style.STROKE
+        paintRoundRect.strokeWidth = dp(1.8f)
+        paintRoundRect.strokeCap = Paint.Cap.ROUND
+        canvas.drawLine(x - half, y - half, x + half, y + half, paintRoundRect)
+        canvas.drawLine(x - half, y + half, x + half, y - half, paintRoundRect)
+        paintRoundRect.strokeCap = Paint.Cap.BUTT
+        paintRoundRect.style = Paint.Style.FILL
     }
 
     private fun drawCandidateToggleIcon(canvas: Canvas, rect: RectF, expanded: Boolean) {
@@ -1027,7 +1163,8 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         var candidateSwipeDirection: Int,
         val candidateDragStartX: Float,
         val candidateDragStartY: Float,
-        val candidateDragStartOffset: Float
+        val candidateDragStartOffset: Float,
+        val downTime: Long = SystemClock.uptimeMillis()
     )
 
     private val contacts = LinkedHashMap<Int, Contact>()
@@ -1040,7 +1177,8 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         unschedule = { task -> removeCallbacks(task) },
         activate = { onCursorGestureStart?.invoke() == true },
         moveCursor = { steps -> onCursorMove?.invoke(steps) },
-        changed = { invalidate() }
+        changed = { invalidate() },
+        swipeDistance = dp(SPACE_SWIPE_DP)
     )
 
     fun cancelCursorGesture() {
@@ -1070,10 +1208,12 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         data class Tool(val label: String) : TouchTarget()
         data class Candidate(val idx: Int) : TouchTarget()
         object MorePage : TouchTarget()
+        object DismissSuggestions : TouchTarget()
         object CandidatePanel : TouchTarget()
         data class ZhuyinKey(val idx: Int, val label: String) : TouchTarget()
         data class ControlKey(val idx: Int, val action: ControlAction) : TouchTarget()
         data class ToneKey(val idx: Int) : TouchTarget()
+        data class OneHanded(val action: OneHandedAction) : TouchTarget()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -1122,6 +1262,7 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
             val tap = spaceCursorGesture.release()
             previousSpace.trackingSpace = false
             previousSpace.resolved = true
+            if (tap) logTouch(previousSpace, previousSpace.target)
             previousSpace.target = null
             if (tap) {
                 commitContact(previousSpace) {
@@ -1175,6 +1316,8 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
             if (created.trackingSpace) spaceCursorGesture.press(x, y)
             if (isBackspaceTarget(created.target)) {
                 created.backspaceEngaged = true
+                touchLearning?.backspace()
+                logTouch(created, created.target)
                 commitContact(created) { onBackspace?.invoke() }
             }
         }
@@ -1227,11 +1370,23 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
 
     private fun endContact(pointerId: Int, x: Float, y: Float) {
         val contact = contacts.remove(pointerId) ?: return
+        contact.lastX = x
+        contact.lastY = y
         try {
             if (contact.resolved) return
             if (contact.trackingSpace && spaceCursorGesture.ownsTouch) {
                 spaceCursorGesture.move(x, y)
+                val swipe = if (SystemClock.uptimeMillis() - contact.downTime <= SPACE_SWIPE_MS)
+                    spaceCursorGesture.swipeDirection(x, y) else 0
                 val tap = spaceCursorGesture.release()
+                if (swipe != 0) {
+                    val side = OneHandedLayout.afterSwipe(oneHandedSide, swipe)
+                    if (side != oneHandedSide) {
+                        onKeyFeedback?.invoke()
+                        setOneHanded(side)
+                    }
+                    return
+                }
                 if (tap && releaseDecision(contact, x, y) == KeyboardTouchPolicy.KeyRelease.ORIGINAL) {
                     contact.target?.let { fire(contact, it) }
                 }
@@ -1251,10 +1406,12 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
                         ?.takeIf { slideCompatible(contact.target, it) }
                         ?.let { fire(contact, it) }
                 }
-                KeyboardTouchPolicy.KeyRelease.CANCEL -> Unit
+                KeyboardTouchPolicy.KeyRelease.CANCEL -> logTouch(contact, null)
             }
         } finally {
             if (contact.backspaceEngaged) {
+                // A held Backspace took more than one symbol, so the next key corrects nothing in particular.
+                if (SystemClock.uptimeMillis() - contact.downTime > BACKSPACE_TAP_MS) touchLearning?.forgetPending()
                 onBackspaceRelease?.invoke()
                 contact.backspaceEngaged = false
             }
@@ -1265,7 +1422,28 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** Does nothing in published builds; see TypingLog. Must run before the page can change. */
+    private fun logTouch(contact: Contact, target: TouchTarget?) {
+        if (!TypingLog.TOUCHES || !recordTouches || mode != Mode.ZHUYIN) return
+        val seenIndex = if (KeyboardHitTesting.nearestExpandedIndex(contact.downX, contact.downY, keyHitBoxes, 0f, 0f) < 0) -1
+            else KeyboardHitTesting.nearestVisibleIndex(contact.downX, contact.downY, keyVisualBoxes)
+        val got = when (target) {
+            is TouchTarget.ZhuyinKey -> target.label
+            is TouchTarget.ControlKey -> target.action.name
+            is TouchTarget.Candidate -> "候選${target.idx + 1}"
+            is TouchTarget.ToneKey -> ZhuyinDynamicLayout.TONES[target.idx]
+            null -> "取消"
+            else -> return
+        }
+        TypingLog.touched(context, touchGroup(), zhuyinKeys.getOrNull(seenIndex)?.label.orEmpty(), got,
+            contact.downX, contact.downY, contact.lastX, contact.lastY,
+            (target as? TouchTarget.ZhuyinKey)?.let { keyVisualBoxes.getOrNull(it.idx) },
+            SystemClock.uptimeMillis() - contact.downTime)
+    }
+
     private fun fire(contact: Contact, target: TouchTarget) {
+        logTouch(contact, target)
+        learnFrom(contact, target)
         commitContact(contact) {
             handleTarget(target)
             if (target !is TouchTarget.CandidatePanel) performClick()
@@ -1300,7 +1478,13 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
 
     private fun findTarget(x: Float, y: Float): TouchTarget? {
         if (!insideTouchBounds(x, y)) return null
-        toolKeys.firstOrNull { it.rect.contains(x, y) }?.let { return TouchTarget.Tool(it.label) }
+        toolKeys.firstOrNull { it.rect.contains(x, y) }?.let {
+            if (SystemClock.uptimeMillis() - suggestionsDismissedAt < DISMISS_GUARD_MS) return null
+            return TouchTarget.Tool(it.label)
+        }
+        oneHandedButtons.firstOrNull { button ->
+            RectF(button.rect).apply { inset(-dp(8f), -dp(8f)) }.contains(x, y)
+        }?.let { return TouchTarget.OneHanded(it.action) }
         // The separator below a collapsed candidate row belongs to that row.
         // Stop exactly at the first drawn key: never steal a real letter tap.
         val candidateTouchBottom = if (candidateExpanded) candidateBarRect.bottom else
@@ -1308,7 +1492,7 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         if (candidateBarRect.height() > 0 && y >= candidateBarRect.top && y < candidateTouchBottom) {
             val candidateY = y.coerceAtMost(candidateBarRect.bottom - 0.01f)
             if (candidateToggleRect.contains(x, candidateY)) {
-                return TouchTarget.MorePage
+                return if (suggestionsDismissible) TouchTarget.DismissSuggestions else TouchTarget.MorePage
             }
             candidateCells.firstOrNull { cell ->
                 RectF.intersects(candidateBarRect, cell.rect) && cell.rect.contains(x, candidateY)
@@ -1326,6 +1510,7 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         for ((index, key) in controlKeys.withIndex()) {
             if (key.rect.contains(x, y)) return TouchTarget.ControlKey(index, key.action)
         }
+        learnedKeyIndex(x, y)?.let { return TouchTarget.ZhuyinKey(it, zhuyinKeys[it].label) }
         if (mode == Mode.ZHUYIN && keyPriors.isNotEmpty() &&
             KeyboardHitTesting.nearestExpandedIndex(x, y, keyHitBoxes, 0f, 0f) >= 0
         ) {
@@ -1361,6 +1546,42 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         return null
     }
 
+    /** Each side of one-handed mode and each page has its own habits. */
+    private fun touchGroup(): String = "$oneHandedSide:${if (showFinalPage) "final" else "initial"}:"
+
+    private fun touchLearningActive(): Boolean = mode == Mode.ZHUYIN && touchLearning != null &&
+        resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+
+    private fun learnedKeyIndex(x: Float, y: Float): Int? {
+        if (!touchLearningActive()) return null
+        val offsets = touchLearning?.offsets(touchGroup(), zhuyinKeys.map { it.label }) ?: return null
+        if (KeyboardHitTesting.nearestExpandedIndex(x, y, keyHitBoxes, 0f, 0f) < 0) return null
+        return TouchLearning.resolve(
+            x, y, keyVisualBoxes,
+            learnable = zhuyinKeys.map { !it.isToggle && it.label.isNotEmpty() && it.label != "⌫" },
+            offsets = offsets,
+            priors = if (keyPriors.isEmpty()) emptyList() else zhuyinKeys.map { key ->
+                if (key.isToggle || key.isTone || key.label.isEmpty()) null else keyPriors[key.label] ?: 0.0
+            }
+        ).takeIf { it >= 0 }
+    }
+
+    /** Must run before the key's callback, which may switch the page. */
+    private fun learnFrom(contact: Contact, target: TouchTarget) {
+        val learning = touchLearning ?: return
+        if (isBackspaceTarget(target)) return // Handled when it went down.
+        if (!recordTouches || !touchLearningActive()) return learning.forgetPending()
+        val key = (target as? TouchTarget.ZhuyinKey)?.let { zhuyinKeys.getOrNull(it.idx) }
+        when {
+            key == null -> learning.confirm()
+            key.isToggle -> Unit
+            // A slide to another key says nothing about where taps on it land.
+            contact.target != target -> learning.confirm()
+            else -> learning.tap(TouchLearning.Tap(
+                touchGroup(), key.label, contact.downX, contact.downY, keyVisualBoxes[target.idx]))
+        }
+    }
+
     private fun releaseDecision(contact: Contact, x: Float, y: Float): KeyboardTouchPolicy.KeyRelease {
         if (!insideTouchBounds(x, y)) return KeyboardTouchPolicy.KeyRelease.CANCEL
         val under = findTarget(x, y)
@@ -1389,8 +1610,10 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         down is TouchTarget.Tool && up is TouchTarget.Tool -> down.label == up.label
         down is TouchTarget.Candidate && up is TouchTarget.Candidate -> down.idx == up.idx
         down is TouchTarget.MorePage && up is TouchTarget.MorePage -> true
+        down is TouchTarget.DismissSuggestions && up is TouchTarget.DismissSuggestions -> true
         down is TouchTarget.CandidatePanel && up is TouchTarget.CandidatePanel -> true
         down is TouchTarget.ToneKey && up is TouchTarget.ToneKey -> down.idx == up.idx
+        down is TouchTarget.OneHanded && up is TouchTarget.OneHanded -> down.action == up.action
         else -> false
     }
 
@@ -1402,6 +1625,7 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
             is TouchTarget.Tool -> up is TouchTarget.Tool
             is TouchTarget.Candidate -> up is TouchTarget.Candidate
             is TouchTarget.MorePage -> up is TouchTarget.MorePage
+            is TouchTarget.DismissSuggestions -> up is TouchTarget.DismissSuggestions
             else -> false
         }
     }
@@ -1458,7 +1682,15 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
             is TouchTarget.Candidate -> {
                 if (t.idx in candidates.indices) onCandidatePress?.invoke(t.idx)
             }
+            is TouchTarget.OneHanded -> when (t.action) {
+                OneHandedAction.MOVE -> setOneHanded(OneHandedLayout.otherSide(oneHandedSide))
+                OneHandedAction.FULL -> setOneHanded(OneHandedLayout.OFF)
+            }
             is TouchTarget.MorePage -> onCandidateExpansionToggle?.invoke()
+            is TouchTarget.DismissSuggestions -> {
+                suggestionsDismissedAt = SystemClock.uptimeMillis()
+                onSuggestionsDismiss?.invoke()
+            }
             is TouchTarget.CandidatePanel -> {}
             is TouchTarget.ControlKey -> {
                 when (t.action) {
@@ -1525,6 +1757,45 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
         else -> false
     }
 
+    private fun setOneHanded(side: String) {
+        KeyboardMetrics.setOneHandedSide(context, side)
+        refresh()
+    }
+
+    /** Draws the strip buttons: an arrow toward the other edge, and a "full width" frame. */
+    private fun drawOneHandedButtons(canvas: Canvas) {
+        if (oneHandedButtons.isEmpty()) return
+        val stroke = paintOneHandedIcon.apply {
+            strokeWidth = dp(2f)
+            color = colorControlText
+        }
+        for (button in oneHandedButtons) {
+            drawRoundRect(canvas, button.rect, colorControlBg, button.rect.width() / 2f)
+            val r = button.rect
+            val s = r.width() * 0.22f
+            val cx = r.centerX()
+            val cy = r.centerY()
+            when (button.action) {
+                OneHandedAction.MOVE -> {
+                    // Points toward the side the keys will move to.
+                    val dir = if (oneHandedSide == OneHandedLayout.LEFT) 1f else -1f
+                    canvas.drawLine(cx - s * dir, cy, cx + s * dir, cy, stroke)
+                    canvas.drawLine(cx + s * dir, cy, cx + s * dir * 0.2f, cy - s * 0.8f, stroke)
+                    canvas.drawLine(cx + s * dir, cy, cx + s * dir * 0.2f, cy + s * 0.8f, stroke)
+                }
+                OneHandedAction.FULL -> {
+                    val c = s * 0.6f
+                    for (sx in listOf(-1f, 1f)) for (sy in listOf(-1f, 1f)) {
+                        val x = cx + s * sx
+                        val y = cy + s * sy
+                        canvas.drawLine(x, y, x - c * sx, y, stroke)
+                        canvas.drawLine(x, y, x, y - c * sy, stroke)
+                    }
+                }
+            }
+        }
+    }
+
     private fun changeEmojiPage(delta: Int) {
         if (mode != Mode.EMOJI) return
         val pages = currentEmojiCategory.pageCount
@@ -1536,7 +1807,14 @@ class ZhuyinKeyboardView @JvmOverloads constructor(
     private fun dp(px: Int): Float = px * resources.displayMetrics.density
 
     companion object {
+        /** Farther than a rolling fingertip (about 20 dp) and quicker than a held cursor drag. */
+        private const val SPACE_SWIPE_DP = 72f
+        private const val SPACE_SWIPE_MS = 350L
+        private const val DISMISS_GUARD_MS = 400L
+        private const val BACKSPACE_TAP_MS = 350L
         private val EDIT_ACTIONS = setOf("全選", "複製", "剪下", "貼上", "◀", "▶")
         private val EDIT_TOOL_LABELS = listOf("完成") + EDIT_ACTIONS.toList()
+        private const val CALLOUT_SHADOW = 0x33000000
+        private const val CALLOUT_OUTLINE = 0x26000000
     }
 }
