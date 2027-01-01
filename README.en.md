@@ -2,10 +2,10 @@
 
 ## 📥 Download
 
-Download the Android APK (v1.5.0, requires Android 7.0+) and open the downloaded `.apk` to install it. Pick one; either can later be installed over the other, keeping settings and dictionaries:
+Download the Android APK (v1.5.1, requires Android 7.0+) and open the downloaded `.apk` to install it. Pick one; either can later be installed over the other, keeping settings and dictionaries:
 
-- [Standard](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.5.0/dynamic-zhuyin-1.5.0.apk) (about 24 MB): the right choice for most people.
-- [Complete](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.5.0/dynamic-zhuyin-1.5.0-full.apk) (about 42 MB, 64-bit phones only): adds the candidate-model engine. To use a model, also download the [model pack](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.4.0/dynamic-zhuyin-model-0c-q4.zip) (about 74 MB) and import it under 選字模型（實驗） in settings. The model is the 4-bit build of Funmula's open-source [0c D512 v2](https://huggingface.co/Funmula/0c-sequence-d512) (MIT License), repackaged unmodified for import. This project is not affiliated with Funmula or 0c; please report problems here.
+- [Standard](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.5.1/dynamic-zhuyin-1.5.1.apk) (about 25 MB): the right choice for most people.
+- [Complete](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.5.1/dynamic-zhuyin-1.5.1-full.apk) (about 44 MB, 64-bit phones only): adds the candidate-model engine. To use a model, also download the [model pack](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.4.0/dynamic-zhuyin-model-0c-q4.zip) (about 74 MB) and import it under 選字模型（實驗） in settings. The model is the 4-bit build of Funmula's open-source [0c D512 v2](https://huggingface.co/Funmula/0c-sequence-d512) (MIT License), repackaged unmodified for import. This project is not affiliated with Funmula or 0c; please report problems here.
 
 [Latest release and release notes](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/latest) · [Installation and upgrades](#installation)
 
