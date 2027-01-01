@@ -8,10 +8,10 @@
 
 ### 直接下載 APK
 
-也可直接下載 APK（v1.5.0），下載後開啟 `.apk` 安裝。兩種擇一，之後可以互相覆蓋安裝，設定與詞庫都會保留：
+也可直接下載 APK（v1.5.1），下載後開啟 `.apk` 安裝。兩種擇一，之後可以互相覆蓋安裝，設定與詞庫都會保留：
 
-- [一般版](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.5.0/dynamic-zhuyin-1.5.0.apk)（約 24 MB）：大多數人選這個。
-- [完整版](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.5.0/dynamic-zhuyin-1.5.0-full.apk)（約 42 MB，限 64 位元手機）：多了選字模型引擎。要用模型，還需另外下載[選字模型包](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.4.0/dynamic-zhuyin-model-0c-q4.zip)（約 74 MB），在設定的「選字模型（實驗）」匯入。模型是 Funmula 開源的 [0c 靈犀注音 D512 v2](https://huggingface.co/Funmula/0c-sequence-d512) 4-bit 版（MIT 授權），本專案只是原封不動重新打包方便匯入；本專案與 Funmula／0c 官方無關，使用上的問題請回報到本專案。
+- [一般版](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.5.1/dynamic-zhuyin-1.5.1.apk)（約 25 MB）：大多數人選這個。
+- [完整版](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.5.1/dynamic-zhuyin-1.5.1-full.apk)（約 44 MB，限 64 位元手機）：多了選字模型引擎。要用模型，還需另外下載[選字模型包](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/download/v1.4.0/dynamic-zhuyin-model-0c-q4.zip)（約 74 MB），在設定的「選字模型（實驗）」匯入。模型是 Funmula 開源的 [0c 靈犀注音 D512 v2](https://huggingface.co/Funmula/0c-sequence-d512) 4-bit 版（MIT 授權），本專案只是原封不動重新打包方便匯入；本專案與 Funmula／0c 官方無關，使用上的問題請回報到本專案。
 
 [最新版本與更新說明](https://github.com/RaibowSky/dynamic-zhuyin-keyboard/releases/latest) · [安裝與舊版升級說明](#安裝)
 
