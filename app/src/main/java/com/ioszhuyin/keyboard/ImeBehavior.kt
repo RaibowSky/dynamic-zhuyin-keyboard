@@ -37,6 +37,17 @@ internal object ImeBehavior {
         )
     }
 
+    /**
+     * Whether copied text may go into the clipboard history. Selecting text on a page or in a
+     * chat focuses something that is no editor (TYPE_NULL): that is not a private field.
+     */
+    @Suppress("InlinedApi")
+    fun allowsClipboardCapture(inputType: Int?, imeOptions: Int?): Boolean {
+        if (inputType == null || imeOptions == null) return true
+        if (inputType == InputType.TYPE_NULL) return (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0
+        return allowsPersonalizedLearning(inputType, imeOptions)
+    }
+
     fun editorActionPlan(hasCustomActionLabel: Boolean, imeOptions: Int): EditorActionPlan {
         if ((imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) {
             return EditorActionPlan.INSERT_NEWLINE

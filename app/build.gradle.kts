@@ -26,8 +26,8 @@ android {
     defaultConfig {
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.5.0"
+        versionCode = 11
+        versionName = "1.5.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // ONNX Runtime (for the optional candidate model) ships native code per
         // ABI. Play delivers only the device's ABI; GitHub APKs drop more below.
@@ -86,7 +86,8 @@ android {
         }
         release {
             if (releaseSigningPath.isPresent) signingConfig = signingConfigs.getByName("stable")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

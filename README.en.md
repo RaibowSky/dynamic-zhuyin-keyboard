@@ -112,7 +112,7 @@ Actual Android emulator screenshots:
   full/half-width symbols, common emoji, an opt-in clipboard history panel with pins, and public layout controls.
   Unpinned clips (up to 50) older than one hour are removed the next time the clipboard is used; up to 50 pins survive automatic cleanup.
   See [features and verification](docs/KEYBOARD-FEEDBACK.md).
-- Offline sentence ranking uses word frequency, word pairs and local preferences; since 1.5.0 it also works with missing tones.
+- Offline sentence ranking uses word frequency, word pairs and local preferences; since 1.5.0 it also works with missing tones, and since 1.5.1 it reads the text before the cursor (built-in Bopogram lite model).
   Since 1.4.0 an optional imported model (complete build, running on the
   phone without network access) can pick the most natural sentence. Version 1.2.0 adds a small starter list and locally learned
   next-word suggestions, rather than comprehensive context prediction.

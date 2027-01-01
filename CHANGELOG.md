@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 (2027-01-02)
+
+- 參考前面的文字挑選整句 (sentence choice from the preceding text): a 6 MB model built into every version (Bopogram lite, CC BY-SA 4.0) chooses among the sentences the keyboard already found, together with the keyboard's own scores, and only when clearly better. Words you add or keep choosing still count. Works with missing tones. It runs on the phone, never stores or uploads text, does not read password or no-learning fields, and can be switched off in the settings. An imported 0c model takes its place.
+- Clipboard history keeps text copied from pages and chats, not only from text boxes. Such places are no editors, and the keyboard mistook them for private fields. Password and no-learning fields are still left out.
+- Smaller downloads: unused library code is removed from the release builds (about 3 MB).
+
 ## 1.5.0 (2027-01-02)
 
 - 整句選字 (whole-sentence choice): the first candidate now weighs how common each word is and how well it follows the previous one, instead of dictionary order alone. On 7,213 sentences kept out of the data, fully right first candidates rose from 57% to 81%. Word-pair counts from 靈犀注音's open data (0c-ime-data, CC BY-SA 4.0) are included. Words you add or keep choosing still move ahead. Everything stays on the phone.

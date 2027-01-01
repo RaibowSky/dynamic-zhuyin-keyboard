@@ -51,6 +51,11 @@ number of taps for each Zhuyin key, to adjust the borders between keys. It does 
 what was typed or keep individual tap positions, and it does not record in password or
 no-personalized-learning fields. It can be turned off or cleared in the appearance settings.
 
+Since 1.5.1, sentence choice from the preceding text (on by default) reads up to 64
+characters before the cursor while you type and scores them with a small built-in model
+on the device. They are not stored or uploaded. Password fields and fields that forbid
+personalized learning are not read. It can be switched off in the settings.
+
 The keyboard may store local candidate selection frequency on the device to
 adjust candidate ordering. The app does not upload this data. Android cloud
 backup is disabled with `allowBackup=false`, and the backup rules exclude every

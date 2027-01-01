@@ -26,9 +26,12 @@ class TypedPiecesTest {
         keys.flatMap { words(it) }.distinct()
     }
 
-    private fun pick(raw: String, previous: String) = ZhuyinComposition.resolveLeadingCandidates(raw, split(raw),
+    private fun pick(raw: String, previous: String) = match(raw, previous)?.candidates.orEmpty()
+
+    private fun match(raw: String, previous: String, learned: Map<Pair<String, String>, Int> = emptyMap()) = ZhuyinComposition.resolveLeadingCandidates(raw, split(raw),
         prefixCandidatesForReading = { dictionary.getPrefixCandidates(it, 18) },
-        model = model, previous = previous, dictionaryWords = ::words, candidatesForReading = ::typed)?.candidates.orEmpty()
+        model = model, previous = previous, dictionaryWords = ::words,
+        learnedCount = { key, word -> learned[key to word] ?: 0 }, candidatesForReading = ::typed)
 
     @Test fun missingLastToneStillOffersTheCommonPhrase() {
         // With no tone yet, ㄙ used to be read as first tone only: 孝思, 藥師.
@@ -55,6 +58,39 @@ class TypedPiecesTest {
         assertEquals(listOf("ㄎㄜ", "ㄧ"), split("ㄎㄜㄧ").map { it.text })
         assertEquals(listOf("ㄋㄥ", "ㄔㄨ"), split("ㄋㄥㄔㄨ").map { it.text })
         assertEquals(listOf("ㄒㄧㄢ"), split("ㄒㄧㄢ").map { it.text })
+    }
+
+    @Test fun wordsTheUserKeepsChoosingSurviveTheContextModel() {
+        val context = ContextModel(asset("context_model.bin"))
+        fun shown(raw: String, learned: Map<Pair<String, String>, Int> = emptyMap()): String {
+            val match = match(raw, "", learned)!!
+            val texts = match.alternatives.ifEmpty { match.choices.map { it.text }.filter { it in match.costs } }
+            return texts[context.choose("", texts, texts.map(match.costs::getValue))]
+        }
+        assertEquals("整句都錯了", shown("ㄓㄥˇㄐㄩˋㄉㄡˉㄘㄨㄛˋㄌㄜ˙"))
+        assertEquals("再打一次", shown("ㄗㄞˋㄉㄚˇㄧˉㄘˋ"))
+        assertEquals("她今天很開心", shown("ㄊㄚˉㄐㄧㄣˉㄊㄧㄢˉㄏㄣˇㄎㄞˉㄒㄧㄣˉ", mapOf(("ㄊㄚˉ" to "她") to 30)))
+        assertEquals("整具都錯了", shown("ㄓㄥˇㄐㄩˋㄉㄡˉㄘㄨㄛˋㄌㄜ˙", mapOf(("ㄓㄥˇㄐㄩˋ" to "整具") to 50)))
+    }
+
+    /** CONTEXT_CASES rows (kind, text, reading, text before) → CONTEXT_OUT with both scores of every whole phrase. CONTEXT_MODEL: another model file. */
+    @Test fun scorePhrasesOnRequest() {
+        val out = File(System.getenv("CONTEXT_OUT") ?: return)
+        val rows = File(System.getenv("CONTEXT_CASES")).readLines().map { it.split("\t") }
+        val found = rows.map { (_, _, raw, before) -> match(raw, before.takeLast(4)) }
+        val shared = ContextModel(System.getenv("CONTEXT_MODEL")?.let { ByteBuffer.wrap(File(it).readBytes()) } ?: asset("context_model.bin"))
+        val models = ThreadLocal.withInitial { shared.fork() }
+        val lines = java.util.stream.IntStream.range(0, rows.size).parallel().mapToObj { index ->
+            val (kind, text, raw, before) = rows[index]
+            val match = found[index]
+            val whole = match?.takeIf { it.end == raw.length }?.choices.orEmpty().filter { it.end == raw.length && it.start == 0 }.map { it.text }
+            val texts = (whole.take(1) + match?.alternatives.orEmpty() + whole).distinct().filter { it in match!!.costs }.take(9)
+            val open = models.get().score(before, texts, 0f)
+            val ended = models.get().score(before, texts, 1f)
+            listOf(kind, text, raw, before, whole.firstOrNull().orEmpty(), texts.indices.joinToString("|") {
+                "${texts[it]},${match!!.costs[texts[it]]},${open[it]},${ended[it] - open[it]}" }).joinToString("\t")
+        }.toArray()
+        out.writeText(lines.joinToString("\n"))
     }
 
     private fun same(text: String) = text.map { mapOf('她' to '他', '妳' to '你', '它' to '他', '牠' to '他', '臺' to '台', '裡' to '裏')[it] ?: it }

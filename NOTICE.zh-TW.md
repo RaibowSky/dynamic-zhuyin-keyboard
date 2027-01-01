@@ -73,6 +73,10 @@ MDBG 網址僅記錄來源，重建不會下載可變動的最新版。執行
 
 處理方式：依標點切句、去除重複，簡體句子用 OpenCC 轉成台灣用字。檔案只有分數，沒有句子，以 CC BY-SA 4.0 提供。短句保留在 `tools/data/sentence_corpus.txt.gz`，App 內聲明為 `sentence_model_NOTICE.txt`。
 
+### 整句選字模型（Bopogram）
+
+`app/src/main/assets/context_model.bin` 是 Bopogram 的輕量字級語言模型（`bopogram-charlm-lite-2026.12.1`，CC BY-SA 4.0），作者為 Bopogram 貢獻者：https://github.com/aqua0801/bopogram 。`tools/build_context_model.py` 只改檔案包裝，沒有改權重。`ContextModel.kt` 的計算程式由本專案依 Bopogram 公開的格式說明撰寫。訓練資料來源列在 App 內聲明 `context_model_NOTICE.txt`。本專案與 Bopogram 官方無關。檔案 SHA-256：`d8cca8773e269fd4b8643c4e8737d1f8c57066140616266e6c41783cc0f868d5`
+
 ### 鍵盤預設字型：思源黑體（Noto Sans TC）
 
 `app/src/main/assets/keyboard_sans.otf` 是鍵盤的預設字型，由 Noto Sans TC Regular（Google 發行的思源黑體）可重現產生的 subset，包含 ASCII、標點、注音符號與內建字典用到的漢字。
