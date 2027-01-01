@@ -154,6 +154,23 @@ class ImeBehaviorTest {
     }
 
     @Test
+    fun copiesOutsideEditorsAreKeptButNotFromPrivateFields() {
+        val noLearning = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        val text = InputType.TYPE_CLASS_TEXT
+        val number = InputType.TYPE_CLASS_NUMBER
+        assertTrue(ImeBehavior.allowsClipboardCapture(null, null))
+        assertTrue(ImeBehavior.allowsClipboardCapture(InputType.TYPE_NULL, 0))
+        assertTrue(ImeBehavior.allowsClipboardCapture(text, EditorInfo.IME_ACTION_DONE))
+        assertFalse(ImeBehavior.allowsClipboardCapture(InputType.TYPE_NULL, noLearning))
+        assertFalse(ImeBehavior.allowsClipboardCapture(text, noLearning))
+        for (variation in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) {
+            assertFalse(ImeBehavior.allowsClipboardCapture(text or variation, 0))
+        }
+        assertFalse(ImeBehavior.allowsClipboardCapture(number or InputType.TYPE_NUMBER_VARIATION_PASSWORD, 0))
+    }
+
+    @Test
     fun editorActionPlanRespectsCustomDefaultAndNoEnterAction() {
         assertEquals(
             EditorActionPlan.CUSTOM_ACTION,

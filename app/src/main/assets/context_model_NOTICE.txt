@@ -1,0 +1,16 @@
+Context model: context_model.bin
+Bopogram character language model, "lite" (bopogram-charlm-lite-2026.12.1)
+Attribution: Bopogram contributors  https://github.com/aqua0801/bopogram
+License: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/legalcode
+Changes: only the file container was changed (tools/build_context_model.py); the weights are the same.
+This project is not affiliated with Bopogram.
+
+Training data, as listed by Bopogram:
+- Chinese Wikipedia (CC BY-SA 4.0) and Chinese Wikinews (CC BY 2.5), by their contributors
+- 立法院公報：立法院開放資料服務平台（立法院網站資料開放宣告）
+- 司法院裁判書：司法院資料開放平台（司法院網站資料開放宣告）
+- 行政院開放資料與新聞：行政院全球資訊網（政府資料開放授權條款－第 1 版）
+- TWLLM-Data (yentinglin/twllm-data), Apache-2.0
+- FineWeb2 (HuggingFaceFW/fineweb-2), ODC-By 1.0  https://opendatacommons.org/licenses/by/1-0/
+  Also subject to the Common Crawl terms of use  https://commoncrawl.org/terms-of-use

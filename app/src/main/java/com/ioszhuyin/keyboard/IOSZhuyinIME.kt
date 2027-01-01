@@ -237,6 +237,28 @@ open class IOSZhuyinIME : InputMethodService() {
     private var rerankerStamp = 0L
     @Volatile private var rerankGeneration = 0
     private var candidateAlternatives: List<String> = emptyList()
+    private var candidateCosts: Map<String, Float> = emptyMap()
+    // The built-in model; an imported one takes its place while it is loaded.
+    @Volatile private var contextModel: ContextModel? = null
+    private var contextModelWanted = false
+    private var contextText = ""
+    private var contextStart = -1
+
+    private fun updateContextModel() {
+        val wanted = ContextModel.enabled(this)
+        if (wanted == contextModelWanted) return
+        contextModelWanted = wanted
+        if (!wanted) {
+            contextModel = null
+            return
+        }
+        val appContext = applicationContext
+        rerankExecutor.execute {
+            val loaded = runCatching { ContextModel.open(appContext) }
+                .onFailure { Log.w(TAG, "Unable to load context model", it) }.getOrNull()
+            mainHandler.post { if (contextModelWanted) contextModel = loaded }
+        }
+    }
 
     private fun updateReranker() {
         val wanted = BuildConfig.RERANK_ENGINE && RerankModelPack.enabled(this) && RerankModelPack.installed(this)
@@ -278,13 +300,19 @@ open class IOSZhuyinIME : InputMethodService() {
      * zhuyin being typed as if it were preceding text.
      */
     private fun rerankContext(): String {
-        if (editorCompositionPending) return ""
+        // Password and no-learning fields: choose without looking at other text.
+        if (editorCompositionPending || !personalizationAllowed) return ""
+        // Asking the app is slow, and this text stays the same while one reading is typed.
+        if (editorComposingStart >= 0 && editorComposingStart == contextStart) return contextText
         val ic = currentInputConnection ?: return ""
         val typed = composingText.substring(0, composingSelection().first)
         val before = runCatching { ic.getTextBeforeCursor(RERANK_CONTEXT + typed.length, 0)?.toString() }
             .getOrNull() ?: return ""
         if (!before.endsWith(typed)) return ""
-        return before.dropLast(typed.length).takeLast(RERANK_CONTEXT)
+        return before.dropLast(typed.length).takeLast(RERANK_CONTEXT).also {
+            contextText = it
+            contextStart = editorComposingStart
+        }
     }
 
     /**
@@ -294,7 +322,9 @@ open class IOSZhuyinIME : InputMethodService() {
      * user has not moved the selection.
      */
     private fun scheduleRerank() {
-        val model = reranker ?: return
+        val imported = reranker
+        val builtIn = if (imported == null) contextModel ?: return else null
+        val costs = candidateCosts
         val choices = candidateChoices
         val first = choices.firstOrNull()?.takeUnless { it.isProvisional } ?: return
         val raw = composingText.toString()
@@ -302,22 +332,29 @@ open class IOSZhuyinIME : InputMethodService() {
         val sentences = candidateAlternatives.take(RERANK_CANDIDATES)
         val group = if (sentences.size >= 2) emptyList() else choices.indices.filter {
             val choice = choices[it]
-            !choice.isProvisional && choice.start == first.start && choice.end == first.end
+            !choice.isProvisional && choice.start == first.start && choice.end == first.end &&
+                (builtIn == null || choice.text in costs)
         }.take(RERANK_CANDIDATES)
         val texts = if (sentences.size >= 2) sentences else group.map { choices[it].text }
         if (texts.size < 2 || syllables.size < 2) return
+        if (builtIn != null && (texts[0] != first.text || texts.any { it !in costs })) return
         val context = rerankContext()
         val generation = ++rerankGeneration
         val appContext = applicationContext
         rerankExecutor.execute {
             if (generation != rerankGeneration) return@execute // superseded while queued
             val started = SystemClock.elapsedRealtime()
-            val order = runCatching { model.rank(context, syllables, texts) }
+            val order = runCatching {
+                imported?.rank(context, syllables, texts)
+                    ?: builtIn?.choose(context, texts, texts.map(costs::getValue))
+                        ?.let { best -> listOf(best) + (texts.indices - best) }
+            }
                 .onFailure { Log.w(TAG, "Rerank failed", it) }
                 .getOrNull()
             val ms = SystemClock.elapsedRealtime() - started
             Log.i(TAG, "rerank ms=$ms n=${texts.size} syllables=${syllables.size}")
-            RerankModelPack.setStatus(appContext, RerankModelPack.KEY_LAST_CHOICE, when {
+            if (imported == null) ContextModel.lastMillis = ms
+            else RerankModelPack.setStatus(appContext, RerankModelPack.KEY_LAST_CHOICE, when {
                 order == null -> "最近一次：模型無法判斷這組候選（$ms 毫秒）"
                 order.first() == 0 -> "最近一次：從 ${texts.size} 個候選中維持「${texts[0]}」（$ms 毫秒）"
                 else -> "最近一次：從 ${texts.size} 個候選中把「${texts[0]}」換成「${texts[order.first()]}」（$ms 毫秒）"
@@ -508,6 +545,8 @@ open class IOSZhuyinIME : InputMethodService() {
         if (resetSelection) candidatesExpanded = false
         val raw = composingText.toString()
         if (raw.isEmpty()) {
+            contextStart = -1
+            contextText = ""
             nextWordCandidates = emptySet()
             allCandidates = emptyList()
             candidateChoices = emptyList()
@@ -537,6 +576,7 @@ open class IOSZhuyinIME : InputMethodService() {
         )
         candidateChoices = match?.choices.orEmpty()
         candidateAlternatives = match?.alternatives.orEmpty()
+        candidateCosts = match?.costs.orEmpty()
         allCandidates = candidateChoices.map(CandidateChoice::text)
         if (resetSelection) scheduleRerank()
 
@@ -1627,7 +1667,7 @@ open class IOSZhuyinIME : InputMethodService() {
             inputType = attribute?.inputType,
             imeOptions = attribute?.imeOptions
         )
-        clipboardCaptureAllowed = personalizationAllowed
+        clipboardCaptureAllowed = ImeBehavior.allowsClipboardCapture(attribute?.inputType, attribute?.imeOptions)
         editorKeyboardMode = ImeBehavior.keyboardMode(
             inputType = attribute?.inputType,
             imeOptions = attribute?.imeOptions
@@ -1647,6 +1687,7 @@ open class IOSZhuyinIME : InputMethodService() {
         keyboardView?.setReturnKeyLabel(editorReturnKeyLabel)
         keyboardView?.returnConfirmsComposition = !ReturnKeyOptions.confirmThenNewline(this)
         updateReranker()
+        updateContextModel()
         keyPredictionEnabled = KeyPredictionOptions.enabled(this)
         keyboardView?.keyPreviewEnabled = KeyPreviewOptions.enabled(this)
         keyboardView?.touchLearning = if (TouchLearningStore.enabled(this)) TouchLearningStore.load(this) else null

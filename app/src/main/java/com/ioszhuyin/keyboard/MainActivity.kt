@@ -421,7 +421,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun rerankModelSettings(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        addView(sectionTitle("選字模型（實驗）"))
+        addView(sectionTitle("整句選字"))
+        addView(android.widget.Switch(this@MainActivity).apply {
+            text = "參考前面的文字挑選整句"
+            setTextColor(palette.title)
+            isChecked = ContextModel.enabled(this@MainActivity)
+            setOnCheckedChangeListener { _, checked -> ContextModel.setEnabled(this@MainActivity, checked) }
+        })
+        addView(TextView(this@MainActivity).apply {
+            setTextColor(palette.status)
+            textSize = 12f
+            text = "內建小模型，只在手機上計算，不會記錄或上傳文字。" +
+                if (ContextModel.lastMillis >= 0) "最近一次計算：${ContextModel.lastMillis} 毫秒。" else ""
+        })
+        addView(sectionTitle("匯入選字模型（實驗）"))
         if (!BuildConfig.RERANK_ENGINE) {
             addView(TextView(this@MainActivity).apply {
                 setTextColor(palette.status)

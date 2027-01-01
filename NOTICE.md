@@ -113,6 +113,16 @@ not sentences, and is offered under CC BY-SA 4.0. The clauses themselves are kep
 in `tools/data/sentence_corpus.txt.gz`. The in-app notice is
 `sentence_model_NOTICE.txt`. Asset SHA-256: `1a4a32697ba5c30c61f4fff35c973293366138568536f3bf2243fe6061105fdf`
 
+### Context model (Bopogram)
+
+`app/src/main/assets/context_model.bin` is the "lite" character language model of
+Bopogram (`bopogram-charlm-lite-2026.12.1`, CC BY-SA 4.0), by the Bopogram contributors:
+https://github.com/aqua0801/bopogram . `tools/build_context_model.py` changes only the
+file container, not the weights. The inference code in `ContextModel.kt` was written for
+this project from Bopogram's published format description. Training sources are listed in
+the in-app notice `context_model_NOTICE.txt`. This project is not affiliated with Bopogram.
+Asset SHA-256: `d8cca8773e269fd4b8643c4e8737d1f8c57066140616266e6c41783cc0f868d5`
+
 ### Noto Sans TC (Source Han Sans) keyboard font
 
 `app/src/main/assets/keyboard_sans.otf` is the default keyboard typeface, a

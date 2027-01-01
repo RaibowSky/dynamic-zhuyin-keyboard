@@ -25,6 +25,8 @@ internal data class CandidateMatch(
     val isProvisional: Boolean = false,
     /** Other whole sentences for the first choice's span, best first, for a model to choose from. */
     val alternatives: List<String> = emptyList(),
+    /** What this keyboard thinks of each whole phrase (lower is likelier), the user's own words included. */
+    val costs: Map<String, Float> = emptyMap(),
     val choices: List<CandidateChoice> = candidates.map { candidate ->
         CandidateChoice(
             text = candidate,
@@ -187,7 +189,8 @@ internal object ZhuyinComposition {
                 segments = segments,
                 preferredCandidates = preferredPrefixCandidatesForReading,
                 candidatesForReading = candidatesForReading
-            ).let { if (wordByWord) it else it.copy(alternatives = sentences) }
+            ).let { if (wordByWord) it else it.copy(alternatives = sentences,
+                costs = if (model == null) emptyMap() else composedCandidates.associate { best -> best.text to best.cost }) }
         }
 
         // When a complete path is unavailable, preserve manual prefix correction.
@@ -305,6 +308,7 @@ internal object ZhuyinComposition {
         return withLeadingCharacterAlternatives(
             match = CandidateMatch(raw, ordered, 0, raw.length, isProvisional = first in provisional,
                 alternatives = if (usual == null) guesses.map { it.text } else emptyList(),
+                costs = costs,
                 choices = ordered.map { CandidateChoice(it, raw, 0, raw.length, isProvisional = it in provisional) }),
             raw = raw,
             segments = segments,
