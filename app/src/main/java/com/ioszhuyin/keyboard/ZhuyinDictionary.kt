@@ -52,7 +52,8 @@ object ZhuyinDictionary {
         }
     }
 
-    fun getCandidates(key: String): List<String>? = dictionary?.getCandidates(key)
+    fun getCandidates(key: String): List<String>? =
+        dictionary?.let { SpokenReadings.merge(key, it.getCandidates(key)) }
 
     fun getPrefixCandidates(prefix: String, limit: Int): List<String> =
         dictionary?.getPrefixCandidates(prefix, limit).orEmpty()
@@ -261,6 +262,7 @@ internal class SortedTsvDictionary(source: ByteBuffer) {
             )
             .asSequence()
             .map { it.key }
+            .filter(SpokenReadings::guessable)
             .take(limit)
             .toList()
         synchronized(lookupCacheLock) {

@@ -46,6 +46,60 @@ class ClipboardHistoryDeviceTest {
         } } finally { context.filesDir.deleteRecursively() }
     }
 
+    /** A connection that records what the keyboard hands over. */
+    private class Receiver(view: android.view.View, private val pastes: String? = null) :
+        android.view.inputmethod.BaseInputConnection(view, true) {
+        var content: android.view.inputmethod.InputContentInfo? = null
+        override fun commitContent(info: android.view.inputmethod.InputContentInfo, flags: Int, opts: android.os.Bundle?): Boolean {
+            content = info
+            return true
+        }
+        override fun performContextMenuAction(id: Int): Boolean {
+            if (id != android.R.id.paste) return false
+            pastes?.let { commitText(it, 1) }
+            return true
+        }
+    }
+
+    @Test fun copiedPictureReachesEditorsThatTakePictures() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val bytes = ByteArray(200_000) { (it % 251).toByte() }
+        val source = File(context.cacheDir, "copied.png").apply { writeBytes(bytes) }
+        val uri = android.net.Uri.fromFile(source)
+        val description = android.content.ClipDescription("", arrayOf("image/png"))
+        assertTrue(ClipboardImage.isImage(description))
+        assertFalse(ClipboardImage.isImage(android.content.ClipDescription("", arrayOf("text/plain"))))
+        val info = android.view.inputmethod.EditorInfo().apply { packageName = context.packageName }
+        assertNull(ClipboardImage.acceptedType(context, uri, description, info))
+        androidx.core.view.inputmethod.EditorInfoCompat.setContentMimeTypes(info, arrayOf("image/*"))
+        assertEquals("image/png", ClipboardImage.acceptedType(context, uri, description, info))
+        val copy = ClipboardImage.copy(context, uri, "image/png")!!
+        instrumentation.runOnMainSync {
+            val receiver = Receiver(android.view.View(context))
+            assertTrue(ClipboardImage.commit(context, receiver, info, copy, "image/png"))
+            val given = context.contentResolver.openInputStream(receiver.content!!.contentUri)!!.use { it.readBytes() }
+            assertArrayEquals(bytes, given)
+        }
+        ClipboardImage.clear(context)
+        assertFalse(copy.exists())
+        assertNull(ClipboardImage.copy(context, android.net.Uri.fromFile(File(context.cacheDir, "none.png")), "image/png"))
+        source.delete()
+    }
+
+    @Test fun pictureAddressIsNotLeftInAPlainTextBox() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val uri = android.net.Uri.parse("content://example/picture/1")
+        instrumentation.runOnMainSync {
+            val view = android.view.View(instrumentation.targetContext)
+            val plain = Receiver(view, pastes = uri.toString())
+            plain.commitText("你好", 1)
+            assertFalse(ClipboardImage.pasteThroughApp(plain, uri))
+            assertEquals("你好", plain.editable.toString())
+            assertTrue(ClipboardImage.pasteThroughApp(Receiver(view), uri))
+        }
+    }
+
     @Test fun recentAndPinLimitsNeverEvictPins() {
         val context = isolatedContext()
         var now = 10_000_000L

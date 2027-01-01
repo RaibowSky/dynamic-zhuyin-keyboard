@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-10-04
+Last updated: 2027-01-02
 
 This policy applies to the Android input method "Dynamic Zhuyin Keyboard".
 
@@ -40,7 +40,16 @@ until unpinned or explicitly deleted. Low-memory process termination does not er
 stored history. Turning history off stops new capture without deleting existing items.
 The panel provides individual deletion and Clear unpinned. Uninstalling the app or clearing
 its data removes pins too. Images and content URIs are not collected. Paste current content
-reads the first text item only when tapped and does not require history to be enabled.
+reads the first text item or picture only when tapped and does not require history to be enabled.
+
+Since 1.5.0, Paste current content can hand a copied picture to the app being typed in. A
+temporary local copy is made for that app to read and is deleted at the next picture paste.
+Pictures are not added to the clipboard history and are not uploaded.
+
+Since 1.5.0, touch learning (on by default) stores, on the device, the average offset and
+number of taps for each Zhuyin key, to adjust the borders between keys. It does not record
+what was typed or keep individual tap positions, and it does not record in password or
+no-personalized-learning fields. It can be turned off or cleared in the appearance settings.
 
 The keyboard may store local candidate selection frequency on the device to
 adjust candidate ordering. The app does not upload this data. Android cloud

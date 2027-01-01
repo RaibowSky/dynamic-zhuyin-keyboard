@@ -152,6 +152,9 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(4), 0, dp(16))
         }
         root.addView(subtitle, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        TypingLog.settingsView(this)?.let {
+            root.addView(it, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
 
         root.addView(
             button("啟用鍵盤", palette.primary) {
@@ -822,6 +825,8 @@ class MainActivity : AppCompatActivity() {
             addView(metricSlider("空白鍵寬度比例", KeyboardMetrics.KEY_SPACEBAR_RATIO, 2.5f, 7f))
             addView(metricSlider("候選列高度", KeyboardMetrics.KEY_CANDIDATE_BAR_HEIGHT, 24f, 64f))
             addView(metricSlider("候選字大小", KeyboardMetrics.KEY_CANDIDATE_FONT_SIZE, 14f, 28f))
+            addView(oneHandedSettings())
+            addView(hapticSettings())
             addView(keySoundSettings())
             addView(returnKeySettings())
             addView(keyPredictionSettings())
@@ -875,6 +880,66 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun hapticSettings(): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(sectionTitle("按鍵震動"))
+            @Suppress("DEPRECATION")
+            val vibrator = getSystemService(VIBRATOR_SERVICE) as? android.os.Vibrator
+            val current = KeyHaptics.level(this@MainActivity)
+            addView(android.widget.RadioGroup(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                KeyHaptics.LABELS.forEachIndexed { level, label ->
+                    addView(android.widget.RadioButton(this@MainActivity).apply {
+                        id = android.view.View.generateViewId()
+                        text = label
+                        setTextColor(palette.title)
+                        isChecked = level == current
+                        setOnClickListener {
+                            KeyHaptics.setLevel(this@MainActivity, level)
+                            KeyHaptics.play(this@MainActivity, vibrator)
+                        }
+                    }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "點一下就會震給你感覺，再點一次可重試。都很弱的話，請看手機設定裡「觸控震動」的強度是否太低或關閉。"
+                setTextColor(palette.status)
+                textSize = 12f
+            })
+        }
+
+    private fun oneHandedSettings(): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(sectionTitle("單手鍵盤"))
+            val choices = listOf(
+                OneHandedLayout.OFF to "關閉",
+                OneHandedLayout.LEFT to "靠左",
+                OneHandedLayout.RIGHT to "靠右"
+            )
+            val current = KeyboardMetrics.oneHandedSide(this@MainActivity)
+            addView(android.widget.RadioGroup(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                choices.forEach { (side, label) ->
+                    addView(android.widget.RadioButton(this@MainActivity).apply {
+                        id = android.view.View.generateViewId()
+                        text = label
+                        setTextColor(palette.title)
+                        isChecked = side == current
+                        setOnCheckedChangeListener { _, checked ->
+                            if (checked) KeyboardMetrics.setOneHandedSide(this@MainActivity, side)
+                        }
+                    })
+                }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "按鍵縮到一邊，方便單手打字。打字時在空白鍵上快速往左或往右滑，鍵盤就移到那一邊；往回滑一次回到全寬。長按空白鍵再滑仍是移動游標。"
+                setTextColor(palette.status)
+                textSize = 12f
+            })
+        }
+
     private fun returnKeySettings(): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -910,6 +975,34 @@ class MainActivity : AppCompatActivity() {
                 text = "依你正在打的注音，猜下一個最可能的鍵，暗中放大它的感應範圍，按鍵外觀不變。按在鍵的正中間一定是那個鍵。"
                 setTextColor(palette.status)
                 textSize = 12f
+            })
+            addView(sectionTitle("手指學習"))
+            addView(android.widget.Switch(this@MainActivity).apply {
+                text = "記住我按鍵時習慣偏哪邊"
+                setTextColor(palette.title)
+                isChecked = TouchLearningStore.enabled(this@MainActivity)
+                setOnCheckedChangeListener { _, checked ->
+                    TouchLearningStore.setEnabled(this@MainActivity, checked)
+                }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "打注音時，鍵與鍵交界的判定會慢慢往你習慣的方向移，按鍵外觀不變，按在鍵的正中間一定是那個鍵。" +
+                    "只記每個鍵平均偏多少，不記你打了什麼；資料只留在手機裡。"
+                setTextColor(palette.status)
+                textSize = 12f
+            })
+            addView(button("清除手指學習", palette.danger) {
+                TouchLearningStore.clear(this@MainActivity)
+                toast("已清除手指學習，重新開始記")
+            })
+            addView(sectionTitle("按鍵放大預覽"))
+            addView(android.widget.Switch(this@MainActivity).apply {
+                text = "按下按鍵時，在上方顯示放大的字"
+                setTextColor(palette.title)
+                isChecked = KeyPreviewOptions.enabled(this@MainActivity)
+                setOnCheckedChangeListener { _, checked ->
+                    KeyPreviewOptions.setEnabled(this@MainActivity, checked)
+                }
             })
         }
 

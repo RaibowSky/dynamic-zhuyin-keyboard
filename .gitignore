@@ -15,6 +15,11 @@ tmp_video_frames/
 
 *.log
 
+# The author's private build that records mistyped words.
+app/src/personal/
+app/src/testPersonal/
+app/src/androidTestPersonal/
+
 # Release identity and local signing configuration must never enter Git.
 *.jks
 *.keystore

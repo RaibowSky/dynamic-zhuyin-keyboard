@@ -30,6 +30,10 @@ class TypingLatencyDeviceTest {
         val initStart = System.nanoTime()
         ZhuyinDictionary.initialize(context)
         report += "initializeMs=${(System.nanoTime() - initStart) / 1e6}"
+        val modelStart = System.nanoTime()
+        val useModel = InstrumentationRegistry.getArguments().getString("model") != "false"
+        if (useModel) assertNotNull(SentenceModel.load(context))
+        report += "sentenceModelMs=${(System.nanoTime() - modelStart) / 1e6}"
         if (InstrumentationRegistry.getArguments().getString("warmup") == "true") {
             val start = System.nanoTime()
             ZhuyinDictionary.preloadForTyping(context, 18).get(30, java.util.concurrent.TimeUnit.SECONDS)
@@ -48,7 +52,8 @@ class TypingLatencyDeviceTest {
                         .apply { isAccessible = true }
                     val reset = ime.javaClass.getDeclaredMethod("resetToInitial").apply { isAccessible = true }
                     val buffer = field("composingText").get(ime) as StringBuilder
-                    val samples = listOf("ㄅㄚ", "ㄋㄧˇㄏㄠˇ", "ㄐㄧㄣㄊㄧㄢ", "ㄙㄨㄛˇㄧˇㄨㄛˇㄒㄧㄢˋㄗㄞˋ")
+                    val samples = listOf("ㄅㄚ", "ㄋㄧˇㄏㄠˇ", "ㄐㄧㄣㄊㄧㄢ", "ㄙㄨㄛˇㄧˇㄨㄛˇㄒㄧㄢˋㄗㄞˋ",
+                        "ㄗㄨㄟˋㄐㄧㄣˋㄊㄧㄢˉㄑㄧˋㄅㄧㄢˋㄌㄥˇㄧㄠˋㄉㄨㄛˉㄔㄨㄢˉㄧˋㄉㄧㄢˇ")
                     for (round in 0 until 8) {
                         val times = mutableListOf<Double>()
                         for (sample in samples) {
@@ -61,6 +66,8 @@ class TypingLatencyDeviceTest {
                                 val millis = (System.nanoTime() - start) / 1e6
                                 times += millis
                                 assertEquals(sample.take(index + 1), buffer.toString())
+                                if (useModel && sample.length > 25 && index == sample.lastIndex) assertEquals(
+                                    "最近天氣變冷要多穿一點", (field("allCandidates").get(ime) as List<*>).first())
                                 if (round == 0) report += "coldKey sampleLength=${sample.length} index=$index ms=$millis"
                             }
                         }

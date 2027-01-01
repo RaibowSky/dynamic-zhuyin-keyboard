@@ -20,6 +20,8 @@ internal class ClipboardHistory(private val context: Context, private val captur
     private var closed = false
     var onChanged: ((List<ClipboardEntry>) -> Unit)? = null
     val enabled: Boolean get() = prefs.getBoolean("enabled", false)
+    val holdsImage: Boolean
+        get() = ClipboardImage.isImage(runCatching { clipboard.primaryClipDescription }.getOrNull())
     private val listener = ClipboardManager.OnPrimaryClipChangedListener {
         // Mark a clip copied in a no-capture editor by identity, so the mark cannot outlive that
         // clip (process death, history toggled off) and hide a later copy.

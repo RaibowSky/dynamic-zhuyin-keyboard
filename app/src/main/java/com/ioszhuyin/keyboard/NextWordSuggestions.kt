@@ -5,6 +5,30 @@ internal object NextWordSuggestions {
     /** Shown after a committed word when nothing else can be predicted. */
     val PUNCTUATION_FALLBACK = listOf("，", "。", "！", "？")
 
+    private val QUESTION_ENDINGS = setOf('嗎', '呢')
+
+    /** The same marks, the question mark first after a question particle. */
+    fun punctuationAfter(previous: String): List<String> =
+        if (previous.lastOrNull() in QUESTION_ENDINGS) listOf("？") + (PUNCTUATION_FALLBACK - "？")
+        else PUNCTUATION_FALLBACK
+
+    private val COMMON_MARKS = PUNCTUATION_FALLBACK + listOf("、", "～", "…", "：")
+
+    /** After Backspace removed [mark]: the marks likely wanted instead, that one last. */
+    fun marksInsteadOf(mark: String, previous: String): List<String> =
+        (punctuationAfter(previous) + COMMON_MARKS).distinct() - mark + mark
+
+    fun isMark(text: String): Boolean = text.length == 1 && when (Character.getType(text[0]).toByte()) {
+        Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION,
+        Character.END_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION,
+        Character.OTHER_PUNCTUATION, Character.MATH_SYMBOL -> true
+        else -> false
+    }
+
+    /** The end of [text] that suggestions attach to: up to four Chinese characters, else the last character. */
+    fun tail(text: String): String = text.takeLast(4).takeLastWhile { eligible(it.toString()) }
+        .ifEmpty { if (text.isEmpty()) "" else text.substring(text.offsetByCodePoints(text.length, -1)) }
+
     fun learningKey(word: String) = "@next:$word"
     fun eligible(word: String): Boolean = word.length in 1..64 && word.all {
         it in '㐀'..'鿿'
@@ -17,6 +41,10 @@ internal object NextWordSuggestions {
         "我們" to listOf("一起", "可以"), "可以" to listOf("嗎", "幫忙"),
         "生日" to listOf("快樂"), "新年" to listOf("快樂"), "台灣" to listOf("人", "美食")
     )
+
+    /** [restored] is the character Backspace just removed; it leads so one tap brings it back. */
+    fun withRestored(restored: String, words: List<String>): List<String> =
+        if (restored.isEmpty()) words else (listOf(restored) + words).distinct().take(8)
 
     /** Order: learned first, curated starter phrases, then the bundled corpus table. */
     fun suggest(previous: String, learned: List<String>, bundled: List<String> = emptyList()): List<String> =

@@ -113,6 +113,11 @@ internal object PredictiveHitTesting {
             val cy = (box.top + box.bottom) / 2f
             if (kotlin.math.abs(x - cx) <= w * CORE_FRACTION / 2 && kotlin.math.abs(y - cy) <= h * CORE_FRACTION / 2) return i
         }
+        return likeliest(x, y, boxes, priors)
+    }
+
+    /** Best key by likelihood and distance, or -1 when none is close. */
+    fun likeliest(x: Float, y: Float, boxes: List<KeyboardHitBox>, priors: List<Double?>): Int {
         var best = -1
         var bestScore = Double.NEGATIVE_INFINITY
         for (i in boxes.indices) {

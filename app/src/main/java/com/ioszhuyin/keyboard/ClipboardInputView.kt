@@ -20,6 +20,8 @@ internal class ClipboardInputView(context: Context, private val keyboard: Zhuyin
         orientation = LinearLayout.VERTICAL; visibility = GONE; isClickable = true
     }
     private val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private var title: TextView? = null
+    private val restoreTitle = Runnable { title?.text = TITLE }
     private var entries = emptyList<ClipboardEntry>()
     private var panelPalette = ThemePalette.keyboard(context)
     val showingClipboard: Boolean get() = panel.visibility == VISIBLE
@@ -64,6 +66,14 @@ internal class ClipboardInputView(context: Context, private val keyboard: Zhuyin
         panel.setPadding(dp(8), 0, dp(8), keyboard.navigationBottomInset)
     }
 
+    /** Shown in the panel itself, since Android may hide a keyboard's toasts. */
+    fun showHint(message: String) {
+        title?.text = message
+        title?.announceForAccessibility(message)
+        removeCallbacks(restoreTitle)
+        postDelayed(restoreTitle, 2_500)
+    }
+
     fun refreshTheme() { if (showingClipboard) rebuildPanel() }
 
     private fun rebuildPanel() {
@@ -75,9 +85,9 @@ internal class ClipboardInputView(context: Context, private val keyboard: Zhuyin
         val header = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(pill("返回", dp(64), dp(36)) { closeClipboard() })
         header.addView(TextView(context).apply {
-            text = "剪貼簿"; textSize = 17f; gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD
+            text = TITLE; textSize = 17f; gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD
             setTextColor(panelPalette.keyText)
-        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        }.also { title = it }, LinearLayout.LayoutParams(0, dp(44), 1f))
         header.addView(Switch(context).apply {
             text = "儲存歷史"; textSize = 13f; isChecked = history.enabled; minHeight = dp(44)
             setTextColor(panelPalette.keyText)
@@ -85,7 +95,7 @@ internal class ClipboardInputView(context: Context, private val keyboard: Zhuyin
         }, LinearLayout.LayoutParams(-2, dp(44)))
         panel.addView(header)
         val actions = LinearLayout(context)
-        actions.addView(pill("貼上目前內容", 0, dp(36), 1f) { pasteCurrent() })
+        actions.addView(pill(if (history.holdsImage) "貼上圖片" else "貼上目前內容", 0, dp(36), 1f) { pasteCurrent() })
         actions.addView(pill("清除未釘選", 0, dp(36), 1f) { history.clearUnpinned() })
         content.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
         (rows.parent as? android.view.ViewGroup)?.removeView(rows)
@@ -151,6 +161,8 @@ internal class ClipboardInputView(context: Context, private val keyboard: Zhuyin
             isClickable = true; setOnClickListener { action() }
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         }
+
+    private companion object { const val TITLE = "剪貼簿" }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     override fun onDetachedFromWindow() { removeCallbacks(refreshTask); super.onDetachedFromWindow() }

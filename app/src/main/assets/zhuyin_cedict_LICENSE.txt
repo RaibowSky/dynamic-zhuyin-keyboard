@@ -50,4 +50,4 @@ BPMFMappings originated from libtabe tsi.src (BSD-style); notices and acknowledg
 Retained CC-CEDICT input: tools/data/cedict.txt.gz
 Retained archive SHA-256: 98c1a804e9ecf103494c85c18300dcd792acced9d238350ebcd84297e77a2c30
 
-Next-word suggestions: next_word.tsv is derived from the same McBopomofo phrase.occ (MIT License above) by tools/build_next_word_table.py.
+Next-word suggestions: next_word.tsv is described in sentence_model_NOTICE.txt.

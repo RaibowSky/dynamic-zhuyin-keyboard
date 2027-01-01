@@ -206,6 +206,7 @@ class CompositionEditingDeviceTest {
             reading.forEach { type(it.toString()); flush() }
             val shown = (field("allCandidates").get(ime) as List<*>).take(4)
             assertTrue("$reading: $shown", particle in shown)
+            if (reading == "ㄅㄨˊ") assertEquals("不", shown.first())
         }
     }
 
@@ -391,5 +392,89 @@ class CompositionEditingDeviceTest {
         type("ㄏ")
         flush()
         assertReading("ㄋㄧㄨˇㄏ", 6)
+    }
+
+    /** 「我們」 has just been chosen and its suggestions are showing. */
+    private fun Fixture.suggestAfterWomen(): ZhuyinKeyboardView {
+        val view = ZhuyinKeyboardView(instrumentation.targetContext)
+        view.layout(0, 0, 1080, 2200)
+        field("keyboardView").set(ime, view)
+        field("personalizationAllowed").setBoolean(ime, true)
+        editor.setText("前我們")
+        editor.setSelection(3)
+        field("editorSelectionStart").setInt(ime, 3)
+        field("editorSelectionEnd").setInt(ime, 3)
+        field("lastCommittedWord").set(ime, "我們")
+        call("showNextWordSuggestions", "", "")
+        assertTrue(field("showingNextWordSuggestions").getBoolean(ime))
+        return view
+    }
+    private fun Fixture.suggestions() = field("allCandidates").get(ime) as List<*>
+
+    @Test fun firstBackspaceDeletesAndSuggestsForWhatIsLeft() = run {
+        suggestAfterWomen()
+        call("handleBackspaceDown")
+        call("handleBackspaceUp")
+        report()
+        assertEquals("前我", editor.text.toString())
+        assertEquals("們", suggestions().first())
+        call("handleCandidatePress", 0) // One tap undoes a slip.
+        assertEquals("前我們", editor.text.toString())
+        repeat(2) { call("handleBackspace"); report() }
+        assertEquals("前", editor.text.toString())
+        assertTrue("The tools return once the word is gone", suggestions().isEmpty())
+        call("handleBackspace")
+        assertEquals("", editor.text.toString())
+    }
+
+    @Test fun deletingAMarkOffersOtherMarks() = run {
+        suggestAfterWomen()
+        for ((before, left) in listOf("好嗎。" to "好嗎", "ok。" to "ok", "好？？" to "好？")) {
+            editor.setText(before)
+            editor.setSelection(before.length)
+            field("editorSelectionStart").setInt(ime, before.length)
+            field("editorSelectionEnd").setInt(ime, before.length)
+            field("lastCommittedWord").set(ime, "")
+            call("showNextWordSuggestions", "", "")
+            call("handleBackspace")
+            report()
+            assertEquals(left, editor.text.toString())
+            assertEquals(8, suggestions().size)
+            assertEquals(before.takeLast(1), suggestions().last())
+            call("handleCandidatePress", 1)
+            assertEquals(left.length + 1, editor.text.length)
+            assertTrue(suggestions().isEmpty())
+        }
+    }
+
+    @Test fun wordChosenBeforeItsLastToneStillGetsSuggestions() = run {
+        suggestAfterWomen()
+        field("lastCommittedWord").set(ime, "")
+        type("ㄏㄠˇㄇㄚ")
+        flush()
+        call("handleCandidateConfirm")
+        flush()
+        assertTrue(editor.text.toString(), editor.text.toString().endsWith("嗎"))
+        assertEquals("？", suggestions().first())
+    }
+
+    @Test fun dismissingSuggestionsKeepsTheTextAndWordDeletionClearsThem() = run {
+        val view = suggestAfterWomen()
+        view.onSuggestionsDismiss = { call("dismissNextWordSuggestions") }
+        view.onSuggestionsDismiss?.invoke()
+        assertEquals("前我們", editor.text.toString())
+        assertTrue(suggestions().isEmpty())
+        suggestAfterWomen()
+        call("handleBackspaceWord")
+        assertTrue(suggestions().isEmpty())
+        assertTrue(editor.text.length < 3)
+    }
+
+    @Test fun backspaceWithTheCaretMovedElsewhereDoesNotSuggestForTheOldWord() = run {
+        suggestAfterWomen()
+        editor.setSelection(1)
+        call("handleBackspace")
+        assertEquals("我們", editor.text.toString())
+        assertTrue(suggestions().isEmpty())
     }
 }

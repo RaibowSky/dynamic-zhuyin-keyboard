@@ -10,6 +10,10 @@ val releaseSigningProperties = Properties().apply {
     releaseSigningPath.orNull?.let { path -> file(path).inputStream().use { load(it) } }
 }
 
+// A build for the author's own phone that records mistyped words. Its sources are not in Git,
+// so the flavor exists only on that computer. NEVER publish or upload anything it makes.
+val hasPersonalBuild = file("src/personal/java").isDirectory
+
 android {
     namespace = "com.ioszhuyin.keyboard"
     compileSdk {
@@ -22,8 +26,8 @@ android {
     defaultConfig {
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.4.0"
+        versionCode = 10
+        versionName = "1.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // ONNX Runtime (for the optional candidate model) ships native code per
         // ABI. Play delivers only the device's ABI; GitHub APKs drop more below.
@@ -54,6 +58,15 @@ android {
             dimension = "distribution"
             applicationId = "dynamic.zhuyin.keyboard"
         }
+        if (hasPersonalBuild) create("personal") {
+            dimension = "distribution"
+            applicationId = "com.ioszhuyin.keyboard"
+            versionNameSuffix = "-PRIVATE-DO-NOT-PUBLISH"
+        }
+    }
+    // Published builds get empty calls in place of the recorder.
+    for (published in listOf("github", "githubLite", "play")) {
+        sourceSets.getByName(published).java.srcDir("src/noTypingLog/java")
     }
 
     signingConfigs {
@@ -106,7 +119,7 @@ androidComponents {
             "githubLite" -> excludes.addAll(onnxRuntimeLibraries)
             // The GitHub APK holds every ABI it keeps: phones are arm64 (32-bit
             // phones use githubLite); debug builds also keep the emulator's.
-            "github" -> {
+            "github", "personal" -> {
                 excludes.add("lib/armeabi-v7a/**")
                 if (variant.buildType == "release") excludes.add("lib/x86_64/**")
             }
@@ -122,6 +135,10 @@ tasks.configureEach {
             check(releaseSigningPath.isPresent) { "Set ZHUYIN_SIGNING_PROPERTIES to your private signing.properties file" }
         }
     }
+}
+
+tasks.configureEach {
+    if (name.matches(Regex("bundlePersonal(Debug|Release)|(package|sign)Personal(Debug|Release)Bundle"))) doFirst { error("The personal build must never be uploaded to a store") }
 }
 
 dependencies {

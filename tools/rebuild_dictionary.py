@@ -37,8 +37,7 @@ def main():
              "acknowledgements are in libtabe_LICENSE.txt.\n"
              "Retained CC-CEDICT input: tools/data/cedict.txt.gz\n"
              f"Retained archive SHA-256: {CC_CEDICT_ARCHIVE_SHA256}\n"
-             "\nNext-word suggestions: next_word.tsv is derived from the same McBopomofo "
-             "phrase.occ (MIT License above) by tools/build_next_word_table.py.\n")
+             "\nNext-word suggestions: next_word.tsv is described in sentence_model_NOTICE.txt.\n")
     license_file.write_text(text, encoding="utf-8", newline="\n")
     for file in (target, license_file):
         destination = ASSETS / file.name

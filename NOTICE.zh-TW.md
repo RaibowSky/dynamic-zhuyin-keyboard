@@ -60,7 +60,18 @@ MDBG 網址僅記錄來源，重建不會下載可變動的最新版。執行
 
 本專案將片語讀音表轉成有聲調與無聲調的注音查詢鍵，與 CC-CEDICT 衍生候選去重合併，再使用彙總詞頻排序。上游資料說明指出 `BPMFMappings.txt` 最初由 libtabe 的 `tsi.src` 簡化後持續修改。libtabe 的 BSD 式授權聲明（TaBE Project、Pai-Hsiang Hsiao，以及中央研究院資訊科學研究所 Computer Systems and Communication Lab），連同 0.2.5 版授權要求的廣告致謝文字，完整收錄於 `app/src/main/assets/libtabe_LICENSE.txt`。本專案不會打包 McBopomofo 應用程式原始碼、原始語料或 IVS 資料；產生後的資產會在 `app/src/main/assets/zhuyin_cedict_LICENSE.txt` 保留來源與授權標示。
 
-`app/src/main/assets/next_word.tsv`（下一詞建議）由 `tools/build_next_word_table.py` 從同一份 `phrase.occ` 產生：每個詞語把後續字詞加到它的短前綴下，只保留最常見的接續詞。它適用上方的 MIT 授權，該授權全文也收錄在 `zhuyin_cedict_LICENSE.txt`。
+`app/src/main/assets/next_word.tsv`（下一詞建議）由 `tools/build_next_word_table.py` 產生，來源和授權都與下方的整句選字資料相同，詳見該節與 `sentence_model_NOTICE.txt`。
+
+### 整句選字資料
+
+`app/src/main/assets/sentence_model.bin` 記錄詞語和前後詞搭配的分數，用來挑選整句。由 `tools/build_sentence_model.py` 從內建字典、McBopomofo `phrase.occ` 和下列資料的短句產生：
+
+- Mozilla Common Voice 台灣華語句子（CC0 1.0）：https://github.com/common-voice/common-voice/tree/main/server/data/zh-TW
+- Tatoeba 中文句子（CC BY 2.0 FR），作者為 https://tatoeba.org 的貢獻者
+- MASSIVE 1.1 zh-TW（CC BY 4.0），Copyright Amazon.com Inc. or its affiliates：https://github.com/alexa/massive
+- 靈犀注音建置資料 0c-ime-data `bigram-20261019` 的 `0c_collect-ns.tsv`、`0c_collect-ss.tsv`（CC BY-SA 4.0），Copyright (C) 2026 Funmula Co., Limited：https://github.com/0c-biggo/0c-ime-data （只有詞對統計；本專案只留字典內的常見詞對並還原成次數，與 Funmula／0c 官方無關）
+
+處理方式：依標點切句、去除重複，簡體句子用 OpenCC 轉成台灣用字。檔案只有分數，沒有句子，以 CC BY-SA 4.0 提供。短句保留在 `tools/data/sentence_corpus.txt.gz`，App 內聲明為 `sentence_model_NOTICE.txt`。
 
 ### 鍵盤預設字型：思源黑體（Noto Sans TC）
 

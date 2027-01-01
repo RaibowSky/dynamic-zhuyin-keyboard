@@ -11,7 +11,8 @@ internal class SpaceCursorGesture(
     private val unschedule: (Runnable) -> Unit,
     private val activate: () -> Boolean,
     private val moveCursor: (Int) -> Unit,
-    private val changed: () -> Unit
+    private val changed: () -> Unit,
+    private val swipeDistance: Float = Float.MAX_VALUE
 ) {
     var ownsTouch = false
         private set
@@ -63,6 +64,16 @@ internal class SpaceCursorGesture(
             remainder -= steps * stepPixels
             moveCursor(steps)
         }
+    }
+
+    /**
+     * -1 or 1 when the finger has crossed far enough sideways without the hold
+     * having started, 0 otherwise. The caller also checks that it was quick.
+     */
+    fun swipeDirection(x: Float, y: Float): Int {
+        if (!ownsTouch || active || cancelled) return 0
+        val dx = x - startX
+        return if (abs(dx) < swipeDistance || abs(dx) < 2 * abs(y - startY)) 0 else if (dx < 0) -1 else 1
     }
 
     /** Only an ordinary short tap may trigger the existing space/first-tone action. */

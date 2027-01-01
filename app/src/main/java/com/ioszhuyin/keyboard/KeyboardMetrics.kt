@@ -260,4 +260,14 @@ object KeyboardMetrics {
     const val KEY_TONE_KEY_STEP = "keyboard_metric_tone_key_step"
     const val KEY_TONE_KEY_WIDTH = "keyboard_metric_tone_key_width"
     const val KEY_TONE_BACKSPACE_SLOT = "keyboard_metric_tone_backspace_slot"
+    /** One-handed side: [OneHandedLayout.OFF], [OneHandedLayout.LEFT] or [OneHandedLayout.RIGHT]. */
+    const val KEY_ONE_HANDED = "keyboard_metric_one_handed"
+
+    fun oneHandedSide(context: Context): String =
+        OneHandedLayout.normalize(prefs(context).getString(KEY_ONE_HANDED, OneHandedLayout.OFF))
+
+    fun setOneHandedSide(context: Context, side: String) {
+        val normalized = OneHandedLayout.normalize(side)
+        prefs(context).edit().putString(KEY_ONE_HANDED, normalized).apply()
+    }
 }

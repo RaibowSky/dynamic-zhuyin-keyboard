@@ -17,3 +17,17 @@ object KeyPredictionOptions {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
     }
 }
+
+/** Whether pressing a character key shows an enlarged preview bubble above it (on by default). */
+object KeyPreviewOptions {
+    private const val KEY_ENABLED = "key_preview_enabled"
+
+    private fun prefs(context: Context): SharedPreferences =
+        context.applicationContext.getSharedPreferences(KeyPredictionOptions.PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, true)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+    }
+}

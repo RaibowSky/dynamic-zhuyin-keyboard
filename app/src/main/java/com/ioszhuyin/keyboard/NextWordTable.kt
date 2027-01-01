@@ -4,7 +4,8 @@ import android.content.Context
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Bundled next-word table derived from McBopomofo phrase frequencies.
+ * Bundled next-word table counted from real clauses. A leading "+" marks the rest of a
+ * longer word (今 → 天), offered only when the key is everything that was committed.
  * Generated asset: app/src/main/assets/next_word.tsv (tools/build_next_word_table.py).
  */
 internal object NextWordTable {
@@ -30,7 +31,9 @@ internal object NextWordTable {
     internal fun lookup(table: Map<String, List<String>>, previous: String): List<String> {
         val results = LinkedHashSet<String>()
         for (size in minOf(previous.length, 3) downTo 1) {
-            table[previous.takeLast(size)]?.let(results::addAll)
+            for (word in table[previous.takeLast(size)].orEmpty()) {
+                if (size == previous.length || !word.startsWith("+")) results += word.removePrefix("+")
+            }
             if (results.size >= MAX_SUGGESTIONS) break
         }
         return results.take(MAX_SUGGESTIONS)
